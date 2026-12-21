@@ -58,6 +58,7 @@ public class OutboxPublisher {
     @Scheduled(fixedDelayString = "${app.outbox.poll-interval:PT1S}")
     public void poll() {
         try {
+            refreshGauges(); // before publishing too, so a stuck broker still shows the backlog
             int n;
             do {
                 n = publishBatch();
@@ -68,7 +69,7 @@ public class OutboxPublisher {
         }
     }
 
-    /** Returns how many rows were picked up. */
+    /** Returns how many rows were delivered-or-attempted, or -1 if the batch stopped at a failure. */
     public int publishBatch() {
         Integer count = tx.execute(status -> {
             List<Row> rows = jdbc.query("""
@@ -89,11 +90,14 @@ public class OutboxPublisher {
                     jdbc.update("UPDATE outbox_events SET attempts = attempts + 1, next_attempt_at = ?, last_error = ? WHERE id = ?",
                             Timestamp.from(next), err.substring(0, Math.min(err.length(), 500)), row.id());
                     log.warn("Outbox delivery failed for row {} (attempt {}): {}", row.id(), row.attempts() + 1, e.toString());
+                    // Transport is most likely down: stop here instead of waiting out a timeout per row.
+                    // Untouched rows stay pending and are picked up by the next poll.
+                    return -1;
                 }
             }
             return rows.size();
         });
-        return count == null ? 0 : count;
+        return count == null ? 0 : count;  // -1 = batch aborted after a delivery failure
     }
 
     static Duration backoff(int attempt) {

@@ -57,7 +57,7 @@ public class Link {
         this.destinationUrl = destinationUrl;
         this.customAlias = customAlias;
         this.expiresAt = expiresAt;
-        this.createdAt = Instant.now();
+        this.createdAt = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS); // Postgres precision
         this.updatedAt = createdAt;
     }
 
@@ -69,7 +69,7 @@ public class Link {
     public void changeExpiry(Instant expiresAt) { this.expiresAt = expiresAt; touch(); }
     public void disable() { this.status = LinkStatus.DISABLED; touch(); }
     public void delete() { this.status = LinkStatus.DELETED; touch(); }
-    private void touch() { this.updatedAt = Instant.now(); }
+    private void touch() { this.updatedAt = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS); }
 
     public Long getId() { return id; }
     public Long getOwnerId() { return ownerId; }

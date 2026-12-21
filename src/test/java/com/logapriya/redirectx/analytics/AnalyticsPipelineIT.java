@@ -82,7 +82,7 @@ class AnalyticsPipelineIT extends IntegrationTestBase {
         jdbc.update("""
                 INSERT INTO outbox_events (event_id, aggregate_type, aggregate_id, event_type, payload)
                 VALUES (?, 'link', '1', 'link.clicked', '{broken')""", UUID.randomUUID());
-        publisher.publishBatch();
+        assertThat(publisher.publishBatch()).isEqualTo(-1); // batch stops at the first failure
         var row = jdbc.queryForMap("SELECT published_at, attempts, next_attempt_at > now() AS deferred, last_error FROM outbox_events");
         assertThat(row.get("published_at")).isNull();
         assertThat(row.get("attempts")).isEqualTo(1);
