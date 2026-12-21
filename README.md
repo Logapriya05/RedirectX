@@ -103,8 +103,13 @@ CI runs the same `./mvnw verify` and builds the frontend.
 `redirectx_outbox_dead`, `redirectx_outbox_publish_failures_total`, `redirectx_analytics_events_total{result=applied|duplicate}`,
 `redirectx_shortcode_collisions_total`. Kafka consumer lag: `kafka-consumer-groups.sh --describe --group redirectx-analytics`.
 
+## Performance
+
+Local k6 run (4 vCPU, everything on one host): warm cache 4,772 req/s, p95 19.3 ms; cold cache 2,467 req/s, p95 36.3 ms.
+Method, caveats and the analytics-throughput finding: [docs/performance.md](docs/performance.md).
+
 ## Limitations
 
-Rate limits, quotas, abuse reporting/moderation, admin role, click-data retention job,
-load tests and deployment are **not implemented yet** (Phase 2).
+Rate limits, quotas, abuse reporting/moderation, admin role, click-data retention job
+and deployment are **not implemented yet** (Phase 2).
 Full list: [docs/known-limitations.md](docs/known-limitations.md).
