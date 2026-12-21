@@ -91,11 +91,33 @@ class RedirectCacheIT extends IntegrationTestBase {
     }
 
     @Test
+    void realRedisPauseFallsBackAndAppliesQueuedInvalidationOnRecovery() throws Exception {
+        String t = registerAndGetToken("a@x.com");
+        long id = createLink(t, "{\"destinationUrl\":\"https://a.example\",\"customAlias\":\"pause1\"}").get("id").asLong();
+        mvc.perform(get("/r/pause1")).andExpect(status().isFound()); // cached as ACTIVE
+        var docker = REDIS.getDockerClient();
+        docker.pauseContainerCmd(REDIS.getContainerId()).exec();
+        try {
+            mvc.perform(get("/r/pause1")).andExpect(status().isFound());       // served from PostgreSQL
+            mvc.perform(post("/api/v1/links/" + id + "/disable").header("Authorization", bearer(t))).andExpect(status().isOk());
+            mvc.perform(get("/r/pause1")).andExpect(status().isGone());        // DB says disabled
+            assertThat(cache.pendingCount()).isEqualTo(1);                     // cache update queued
+        } finally {
+            docker.unpauseContainerCmd(REDIS.getContainerId()).exec();
+        }
+        com.logapriya.redirectx.support.Await.until(java.time.Duration.ofSeconds(15), "queued invalidation applied",
+                () -> cache.pendingCount() == 0);
+        // Redis is back and holds DISABLED, not the stale ACTIVE copy: a cache hit must not redirect
+        assertThat(cache.get("pause1").value().status()).isEqualTo(LinkStatus.DISABLED);
+        mvc.perform(get("/r/pause1")).andExpect(status().isGone());
+    }
+
+    @Test
     void redisOutageFallsBackToPostgres() throws Exception {
         String t = registerAndGetToken("a@x.com");
         createLink(t, "{\"destinationUrl\":\"https://a.example\",\"customAlias\":\"down1\"}");
         // A Redis client pointed at a closed port, with the same short timeouts as production
-        var cfg = new RedisStandaloneConfiguration("localhost", 6399);
+        var cfg = new RedisStandaloneConfiguration("localhost", 6399); // nothing listens here
         var factory = new LettuceConnectionFactory(cfg, LettuceClientConfiguration.builder()
                 .commandTimeout(Duration.ofMillis(200)).build());
         factory.afterPropertiesSet();

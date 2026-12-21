@@ -71,12 +71,12 @@ Stop: `Ctrl+C` the backend and frontend, then `docker compose --profile kafka do
 ## Tests
 
 ```bash
-./mvnw test      # unit tests only, no services needed
-./mvnw verify    # unit + integration tests; needs Postgres (database redirectx_test) and Redis on localhost
+./mvnw test      # unit tests only, no Docker needed
+./mvnw verify    # unit + integration tests; Docker must be running (Testcontainers starts Postgres, Redis, Kafka)
 ```
 
-Create the test database once: `docker compose exec postgres createdb -U postgres redirectx_test`.
-CI runs `./mvnw verify` with Postgres and Redis service containers, and builds the frontend.
+Integration tests reuse one container of each kind per run (~1 GB RAM while Kafka tests run).
+CI runs the same `./mvnw verify` and builds the frontend.
 
 ## Configuration
 
@@ -106,5 +106,5 @@ CI runs `./mvnw verify` with Postgres and Redis service containers, and builds t
 ## Limitations
 
 Rate limits, quotas, abuse reporting/moderation, admin role, click-data retention job,
-Testcontainers, load tests and deployment are **not implemented yet** (Phase 2).
+load tests and deployment are **not implemented yet** (Phase 2).
 Full list: [docs/known-limitations.md](docs/known-limitations.md).

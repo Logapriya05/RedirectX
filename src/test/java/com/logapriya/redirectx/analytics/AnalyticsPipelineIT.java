@@ -77,6 +77,21 @@ class AnalyticsPipelineIT extends IntegrationTestBase {
     }
 
     @Test
+    void crashAfterSendBeforeMarkPublishedIsSafeToReplay() throws Exception {
+        String t = registerAndGetToken("a@x.com");
+        long id = createLink(t, "{\"destinationUrl\":\"https://a.example\",\"customAlias\":\"crash1\"}").get("id").asLong();
+        mvc.perform(get("/r/crash1"));
+        awaitOutboxRows(1);
+        publisher.publishBatch();
+        // Simulate a crash between "transport delivered" and "UPDATE published_at" committing:
+        jdbc.update("UPDATE outbox_events SET published_at = NULL");
+        publisher.publishBatch(); // the event is delivered a second time (at-least-once)
+
+        assertThat(jdbc.queryForObject("SELECT total_clicks FROM link_daily_stats WHERE link_id = ?", Long.class, id)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM outbox_events WHERE published_at IS NULL", Long.class)).isZero();
+    }
+
+    @Test
     void failedDeliveryStaysPendingWithBackoff() {
         // A poison payload makes the local transport throw: the row must not be marked published
         jdbc.update("""

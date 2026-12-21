@@ -13,11 +13,28 @@
 | WP2 Redis cache-aside, TTL, invalidation, outage fallback | Verified | `RedirectCacheIT` (stale-writer race, edit, expiry, dead Redis); live Redis shutdown test |
 | WP2 Click capture, versioned event schema | Verified | `ClickEventCodecTest`, `AnalyticsPipelineIT` |
 | WP3 Transactional outbox + publisher | Verified | `AnalyticsPipelineIT` (backoff on failure); live Kafka outage test |
-| WP3 Kafka consumer, dedup, retry, DLT | Verified manually | Live Kafka 3.9.1: lag 0, poison → `.DLT`; dedup covered by `AnalyticsPipelineIT`. No automated Kafka test yet |
+| WP3 Kafka consumer, dedup, retry, DLT | Verified | `KafkaPipelineIT` (5 tests, real Kafka via Testcontainers) |
 | WP3 Analytics APIs + React analytics view | Verified | `AnalyticsPipelineIT`, browser screenshots |
 | WP3 Actuator metrics, structured logs | Implemented | Metrics checked via `/actuator/prometheus`; ECS JSON logging via `LOG_FORMAT=ecs` not exercised |
 | WP3 Acceptance smoke test | Verified | `scripts/smoke-test.sh` 13/13 in Kafka mode, plus Redis/Kafka outage checks |
-| Phase 2 items | Not started | See docs/known-limitations.md |
+| P2 Testcontainers + failure tests | Verified | 52 tests pass with local Postgres/Redis stopped; see 2026-12-21 Phase 2 entry |
+| P2 k6, rate limits/quotas/abuse, resilience, deployment | Not started | See docs/known-limitations.md |
+
+## 2026-12-21 — Phase 2: Testcontainers integration and failure tests
+
+**Decision:** Logapriya chose to start RedirectX Phase 2 now and put the OrchestriX MVP on hold.
+
+**Completed**
+- Integration tests now start `postgres:16-alpine`, `redis:7-alpine` and `apache/kafka:3.9.1` via Testcontainers + `@ServiceConnection` (singleton containers, Kafka only for the classes that need it). CI no longer needs service containers.
+- New tests:
+  - `KafkaPipelineIT`: redirect → outbox → Kafka → consumer → aggregates; the same event delivered 3× is counted once; a poison message goes to `.DLT` with exception headers and does not block later events; a paused broker leaves a pending outbox row that drains after unpause; a stopped consumer resumes from its committed offset.
+  - `AnalyticsPipelineIT`: crash between "delivered" and "marked published" → replay is deduplicated.
+  - `RedirectCacheIT`: real Redis container paused → redirects fall back to Postgres, disable is honoured, the queued cache update lands after unpause, and Redis then holds DISABLED.
+
+**Commands run and results**
+- `./mvnw verify` → **52 tests, 0 failures** (28 unit + 24 integration), 48 s total. Re-run with the native Postgres and Redis stopped to prove the containers are used: all integration tests passed.
+
+**Next:** k6 warm/cold-cache redirect benchmark.
 
 ## 2026-12-21 — Work packages 1–3 (MVP)
 
