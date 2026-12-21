@@ -18,7 +18,8 @@
 | WP3 Actuator metrics, structured logs | Implemented | Metrics checked via `/actuator/prometheus`; ECS JSON logging via `LOG_FORMAT=ecs` not exercised |
 | WP3 Acceptance smoke test | Verified | `scripts/smoke-test.sh` 13/13 in Kafka mode, plus Redis/Kafka outage checks |
 | P2 Testcontainers + failure tests | Verified | 52 tests pass with local Postgres/Redis stopped; see 2026-12-21 Phase 2 entry |
-| P2 k6, rate limits/quotas/abuse, resilience, deployment | Not started | See docs/known-limitations.md |
+| P2 k6 warm/cold redirect benchmark | Verified | docs/performance.md |
+| P2 rate limits/quotas/abuse, analytics batching, resilience, deployment | Not started | See docs/known-limitations.md |
 
 ## 2026-12-21 — Phase 2: Testcontainers integration and failure tests
 
@@ -34,7 +35,9 @@
 **Commands run and results**
 - `./mvnw verify` → **52 tests, 0 failures** (28 unit + 24 integration), 48 s total. Re-run with the native Postgres and Redis stopped to prove the containers are used: all integration tests passed.
 
-**Next:** k6 warm/cold-cache redirect benchmark.
+**k6 benchmark (same day):** warm cache 4,772 req/s, p95 19.3 ms; cold cache (50,000 misses) 2,467 req/s, p95 36.3 ms; 0 errors. Analytics drains at ~1,000 events/s, so a warm run built a ~250k-row outbox backlog (no drops). One flawed cold run (per-VU `__ITER` repeated codes) was found via the miss counter and discarded. Details: docs/performance.md.
+
+**Next:** batch the analytics aggregation (the measured bottleneck), then rate limits/quotas and abuse reports.
 
 ## 2026-12-21 — Work packages 1–3 (MVP)
 
