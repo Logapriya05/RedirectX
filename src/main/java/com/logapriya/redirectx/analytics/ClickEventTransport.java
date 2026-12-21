@@ -1,9 +1,18 @@
 package com.logapriya.redirectx.analytics;
 
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
 /**
- * Where the outbox publisher delivers events. Must throw if delivery is not confirmed, so the
- * outbox row stays pending and is retried.
+ * Where the outbox publisher delivers events. A message counts as delivered only when the
+ * transport confirms it; everything else is reported as failed and stays pending for retry.
  */
 public interface ClickEventTransport {
-    void publish(String key, String payload) throws Exception;
+
+    record Message(long id, String key, String payload) {}
+
+    record Result(Set<Long> delivered, Map<Long, String> failed) {}
+
+    Result publish(List<Message> batch);
 }
