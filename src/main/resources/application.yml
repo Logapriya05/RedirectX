@@ -80,5 +80,5 @@ app:
     visitor-hash-secret: ${VISITOR_HASH_SECRET:}
   outbox:
     poll-interval: PT1S
-    batch-size: 100
+    batch-size: 500
     max-attempts: 10

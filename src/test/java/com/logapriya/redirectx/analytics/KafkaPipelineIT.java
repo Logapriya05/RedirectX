@@ -94,8 +94,9 @@ class KafkaPipelineIT extends IntegrationTestBase {
         Await.until(Duration.ofSeconds(30), "valid event after poison", () -> dailyTotal(id) == 1);
         assertThat(readDeadLetters()).anySatisfy(r -> {
             assertThat(r.value()).contains(poisonKey);
-            assertThat(new String(r.headers().lastHeader("kafka_dlt-exception-cause-fqcn").value()))
-                    .isEqualTo(InvalidEventException.class.getName());
+            // Batch listener wraps the cause in BatchListenerFailedException; the message identifies the poison
+            assertThat(new String(r.headers().lastHeader("kafka_dlt-exception-message").value()))
+                    .contains("Unparseable click event");
         });
     }
 

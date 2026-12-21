@@ -23,7 +23,7 @@ import io.micrometer.core.instrument.MeterRegistry;
  *
  * <p>FOR UPDATE SKIP LOCKED lets several app instances poll concurrently without picking the
  * same rows. A row is marked published only after the transport confirms delivery; on failure
- * it is rescheduled with exponential backoff. A crash after send but before the UPDATE causes a
+ * it is rescheduled with exponential backoff. The transport receives the whole batch at once. A crash after send but before the UPDATE causes a
  * re-send, which is why consumers deduplicate by event_id (at-least-once + idempotency).
  */
 @Component
@@ -69,7 +69,7 @@ public class OutboxPublisher {
         }
     }
 
-    /** Returns how many rows were delivered-or-attempted, or -1 if the batch stopped at a failure. */
+    /** Returns how many rows were picked up, or -1 if any delivery in the batch failed. */
     public int publishBatch() {
         Integer count = tx.execute(status -> {
             List<Row> rows = jdbc.query("""
@@ -78,26 +78,45 @@ public class OutboxPublisher {
                     ORDER BY id LIMIT ? FOR UPDATE SKIP LOCKED""",
                     (rs, i) -> new Row(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getInt(4)),
                     cfg.maxAttempts(), cfg.batchSize());
+            if (rows.isEmpty()) return 0;
+            ClickEventTransport.Result result = transport.publish(rows.stream()
+                    .map(r -> new ClickEventTransport.Message(r.id(), r.aggregateId(), r.payload())).toList());
+
+            jdbc.batchUpdate("UPDATE outbox_events SET published_at = now(), attempts = attempts + 1 WHERE id = ?",
+                    result.delivered().stream().map(id -> new Object[]{id}).toList());
+            published.increment(result.delivered().size());
             for (Row row : rows) {
-                try {
-                    transport.publish(row.aggregateId(), row.payload());
-                    jdbc.update("UPDATE outbox_events SET published_at = now(), attempts = attempts + 1 WHERE id = ?", row.id());
-                    published.increment();
-                } catch (Exception e) {
-                    failed.increment();
-                    Instant next = Instant.now().plus(backoff(row.attempts() + 1));
-                    String err = String.valueOf(e.getMessage());
-                    jdbc.update("UPDATE outbox_events SET attempts = attempts + 1, next_attempt_at = ?, last_error = ? WHERE id = ?",
-                            Timestamp.from(next), err.substring(0, Math.min(err.length(), 500)), row.id());
-                    log.warn("Outbox delivery failed for row {} (attempt {}): {}", row.id(), row.attempts() + 1, e.toString());
-                    // Transport is most likely down: stop here instead of waiting out a timeout per row.
-                    // Untouched rows stay pending and are picked up by the next poll.
-                    return -1;
-                }
+                String err = result.failed().get(row.id());
+                if (err == null) continue;
+                failed.increment();
+                Instant next = Instant.now().plus(backoff(row.attempts() + 1));
+                jdbc.update("UPDATE outbox_events SET attempts = attempts + 1, next_attempt_at = ?, last_error = ? WHERE id = ?",
+                        Timestamp.from(next), err.substring(0, Math.min(err.length(), 500)), row.id());
+                log.warn("Outbox delivery failed for row {} (attempt {}): {}", row.id(), row.attempts() + 1, err);
             }
-            return rows.size();
+            return result.failed().isEmpty() ? rows.size() : -1;
         });
-        return count == null ? 0 : count;  // -1 = batch aborted after a delivery failure
+        return count == null ? 0 : count;
+    }
+
+    /**
+     * Published rows are only kept for debugging/replay: delete those older than 24 h, in small
+     * chunks so the job never holds long locks.
+     */
+    @Scheduled(fixedDelayString = "PT10M", initialDelayString = "PT1M")
+    public void purgePublished() {
+        try {
+            int deleted;
+            do {
+                deleted = jdbc.update("""
+                        DELETE FROM outbox_events WHERE id IN (
+                            SELECT id FROM outbox_events
+                            WHERE published_at IS NOT NULL AND published_at < now() - interval '24 hours'
+                            LIMIT 5000)""");
+            } while (deleted == 5000);
+        } catch (Exception e) {
+            log.warn("Outbox purge failed: {}", e.toString());
+        }
     }
 
     static Duration backoff(int attempt) {

@@ -18,6 +18,7 @@ class AnalyticsPipelineIT extends IntegrationTestBase {
     @Autowired ClickCaptureService capture;
     @Autowired OutboxPublisher publisher;
     @Autowired ClickAggregator aggregator;
+    @Autowired ClickEventCodec codec;
 
     private void awaitOutboxRows(long expected) throws InterruptedException {
         for (int i = 0; i < 50; i++) {
@@ -89,6 +90,57 @@ class AnalyticsPipelineIT extends IntegrationTestBase {
 
         assertThat(jdbc.queryForObject("SELECT total_clicks FROM link_daily_stats WHERE link_id = ?", Long.class, id)).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM outbox_events WHERE published_at IS NULL", Long.class)).isZero();
+    }
+
+    @Test
+    void batchAggregationMatchesPerEventCounts() throws Exception {
+        String t = registerAndGetToken("a@x.com");
+        long a = createLink(t, "{\"destinationUrl\":\"https://a.example\"}").get("id").asLong();
+        long b = createLink(t, "{\"destinationUrl\":\"https://b.example\"}").get("id").asLong();
+        Instant now = Instant.now();
+        var dupe = new ClickEvent(1, UUID.randomUUID(), a, now, "t.co", "mobile", "v1");
+        var batch = java.util.List.of(
+                dupe, dupe,                                                              // in-batch duplicate
+                new ClickEvent(1, UUID.randomUUID(), a, now, "t.co", "desktop", "v1"),   // same visitor again
+                new ClickEvent(1, UUID.randomUUID(), a, now, null, "desktop", "v2"),
+                new ClickEvent(1, UUID.randomUUID(), b, now, "news.ycombinator.com", "tablet", "v1"));
+
+        assertThat(aggregator.applyBatch(batch)).isEqualTo(4);
+        assertThat(aggregator.applyBatch(batch)).isZero(); // full redelivery
+
+        var da = jdbc.queryForMap("SELECT * FROM link_daily_stats WHERE link_id = ?", a);
+        assertThat(da).containsEntry("total_clicks", 3L).containsEntry("unique_visitors", 2L)
+                .containsEntry("mobile_clicks", 1L).containsEntry("desktop_clicks", 2L);
+        assertThat(jdbc.queryForObject("SELECT unique_visitors FROM link_daily_stats WHERE link_id = ?", Long.class, b)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT clicks FROM link_referrer_daily_stats WHERE link_id = ? AND referrer_domain = 't.co'", Long.class, a)).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT clicks FROM link_referrer_daily_stats WHERE link_id = ? AND referrer_domain = '(direct)'", Long.class, a)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT sum(total_clicks) FROM link_hourly_stats", Long.class)).isEqualTo(4);
+    }
+
+    @Test
+    void oneBadEventDoesNotBlockTheRestOfTheBatch() throws Exception {
+        String t = registerAndGetToken("a@x.com");
+        long id = createLink(t, "{\"destinationUrl\":\"https://a.example\"}").get("id").asLong();
+        // Event for a link id that does not exist (FK violation) between two good ones
+        for (long linkId : new long[]{id, 999_999L, id}) {
+            jdbc.update("INSERT INTO outbox_events (event_id, aggregate_type, aggregate_id, event_type, payload) VALUES (?, 'link', ?, 'link.clicked', ?)",
+                    UUID.randomUUID(), String.valueOf(linkId),
+                    codec.encode(new ClickEvent(1, UUID.randomUUID(), linkId, Instant.now(), null, "desktop", "v")));
+        }
+        assertThat(publisher.publishBatch()).isEqualTo(-1);
+        assertThat(jdbc.queryForObject("SELECT total_clicks FROM link_daily_stats WHERE link_id = ?", Long.class, id)).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM outbox_events WHERE published_at IS NULL", Long.class)).isEqualTo(1);
+    }
+
+    @Test
+    void purgeDeletesOnlyOldPublishedRows() {
+        for (String publishedAt : new String[]{"now() - interval '2 days'", "now() - interval '1 hour'", "NULL"}) {
+            jdbc.update("INSERT INTO outbox_events (event_id, aggregate_type, aggregate_id, event_type, payload, published_at) "
+                    + "VALUES (?, 'link', '1', 'link.clicked', '{}', " + publishedAt + ")", UUID.randomUUID());
+        }
+        publisher.purgePublished();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM outbox_events", Long.class)).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM outbox_events WHERE published_at < now() - interval '1 day'", Long.class)).isZero();
     }
 
     @Test
