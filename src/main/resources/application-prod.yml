@@ -1,0 +1,36 @@
+# Free-tier deployment (Render web service + Neon Postgres + Render Key Value). See docs/deployment.md.
+server:
+  port: ${PORT:8080}          # Render injects PORT
+  # Tomcat RemoteIpValve: take the client IP from X-Forwarded-For only when the hop is a private-range
+  # proxy (the platform's load balancer), so clients can't spoof their IP to dodge rate limits.
+  forward-headers-strategy: native
+
+spring:
+  datasource:
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:5}   # free Postgres plans allow few connections
+      connection-timeout: 10000               # Neon may need a few seconds to wake from scale-to-zero
+  data:
+    redis:
+      url: ${REDIS_URL}       # redis://… or rediss://… (TLS)
+      timeout: ${REDIS_TIMEOUT:300ms}
+      connect-timeout: ${REDIS_CONNECT_TIMEOUT:2s}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health       # metrics stay private on a public demo
+  endpoint:
+    health:
+      show-details: never
+  health:
+    redis:
+      enabled: false          # Redis is optional (fail-open + circuit breaker): don't fail health checks on it
+
+app:
+  # Render sets RENDER_EXTERNAL_URL (https://<service>.onrender.com); short links are built from it
+  public-base-url: ${APP_PUBLIC_BASE_URL:${RENDER_EXTERNAL_URL:http://localhost:8080}}
+  cors-allowed-origins: ${APP_CORS_ORIGINS:${RENDER_EXTERNAL_URL:http://localhost:8080}}
+  analytics:
+    transport: local          # no Kafka on free tiers

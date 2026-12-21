@@ -76,3 +76,19 @@ Format: context → decision → alternatives → consequences.
 **Why not Resilience4j.** About 70 lines cover the one place we need it, there is no new dependency, and the state machine is easy to explain and unit test. If more call sites need breakers, retries or bulkheads, switch to Resilience4j.
 
 **Consequence.** Measured locally with Redis shut down: 5 requests at ~0.21 s, then 20 requests averaging ~10 ms. The circuit closed again on the first request after Redis came back. While it is open, PostgreSQL takes all redirect reads, so its pool size matters more during an outage.
+
+## ADR-014 Free-tier deployment: one Docker image on Render, Neon PostgreSQL
+
+**Context.** The portfolio demo needs a public URL at no cost (Logapriya chose "free tiers only"). The app must fit in 512 MB / 0.1 CPU.
+
+**Decision.**
+- One Docker image serves both the API and the built React dashboard (same origin, so no CORS and only one free service), deployed on a Render free web service via `render.yaml`.
+- Redis runs on Render's free Key Value instance over the private network.
+- PostgreSQL is on Neon's free plan, because Render's free Postgres is deleted after 30 days.
+- No Kafka (local transport).
+- A `prod` Spring profile adjusts the pool size, port, forwarded headers, actuator exposure and health groups.
+- JVM flags: `MaxRAMPercentage=60`, SerialGC, C1 only (`TieredStopAtLevel=1`) for a small footprint and faster startup on a slow CPU.
+
+**Alternatives.** A small VPS (always on, costs money), or a separate static host for the frontend (two URLs plus CORS for no gain here).
+
+**Consequence.** It costs $0, but there's a ~2.5 min cold start after 15 minutes idle (measured locally at the same limits). Redis data is lost on restart, which is acceptable for a cache.

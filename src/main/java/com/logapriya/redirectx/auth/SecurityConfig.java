@@ -38,6 +38,8 @@ public class SecurityConfig {
             .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(a -> a
                 .requestMatchers(HttpMethod.GET, "/r/**").permitAll()
+                // Dashboard static files (bundled into the jar for deployment); data still needs a JWT
+                .requestMatchers(HttpMethod.GET, "/", "/index.html", "/assets/**", "/*.svg", "/*.ico").permitAll()
                 .requestMatchers("/api/v1/auth/**").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/v1/abuse-reports").permitAll()
                 .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")

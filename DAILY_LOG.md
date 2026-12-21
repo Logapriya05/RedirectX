@@ -46,7 +46,9 @@
 
 **Redis circuit breaker (same day):** `CircuitBreaker` around every cache call (ADR-013), metric `redirectx_cache_circuit_open`. Run against the real app with Redis shut down: 5 redirects at ~0.21 s, then 20 averaging 0.0097 s, all 302. After Redis restarted the circuit closed (gauge 1 → 0). Smoke test 13/13. `./mvnw verify`: 68 tests, 0 failures (34 unit, 34 integration).
 
-**Next:** a deployment plan (needs Logapriya's go-ahead before any cost).
+**Free-tier deployment config (same day, Logapriya chose free tiers):** Dockerfile (dashboard bundled into the jar), `render.yaml` (Render web + Key Value), `prod` profile, Neon for PostgreSQL, CI job that builds the image, docs/deployment.md (ADR-014). Docker Hub was rate-limited from the build container, so the Dockerfile itself was not built here (CI builds it). Instead the same jar ran with `prod` in a container limited to 512 MB / 0.1 CPU: health UP after 154 s, 274 MB used, smoke test 13/13, dashboard served, `/actuator/prometheus` 404, health still UP with Redis stopped.
+
+**Next:** Logapriya creates the Neon and Render accounts (docs/deployment.md), then we measure the live service.
 
 ## 2026-12-21 — Work packages 1–3 (MVP)
 

@@ -1,0 +1,33 @@
+# Render Blueprint: free web service (API + dashboard) and free Key Value (Redis-compatible cache).
+# PostgreSQL lives on Neon's free plan (Render's free Postgres is deleted after 30 days).
+# Step-by-step guide: docs/deployment.md
+services:
+  - type: web
+    name: redirectx
+    runtime: docker
+    plan: free
+    region: singapore
+    healthCheckPath: /actuator/health/liveness
+    envVars:
+      - key: DB_URL               # jdbc:postgresql://<neon-host>/<db>?sslmode=require
+        sync: false
+      - key: DB_USERNAME
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: VISITOR_HASH_SECRET
+        generateValue: true
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: redirectx-cache
+          property: connectionString
+
+  - type: keyvalue
+    name: redirectx-cache
+    plan: free
+    region: singapore
+    ipAllowList: []               # private network only; the app reaches it via its internal URL
+    maxmemoryPolicy: allkeys-lru  # it's a cache: evict old entries instead of failing writes

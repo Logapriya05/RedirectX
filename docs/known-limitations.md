@@ -22,3 +22,9 @@
 - **Device classification** is a small regex heuristic; `curl`/`wget` and HTTP libraries count as `bot`.
 - **Client IP** is `request.getRemoteAddr()`; behind a proxy, configure `server.forward-headers-strategy` before trusting `X-Forwarded-For`.
 - **Ephemeral secrets:** if `JWT_SECRET` / `VISITOR_HASH_SECRET` are unset, random keys are generated per start (logged as WARN). Production must set them.
+
+## Free-tier deployment (docs/deployment.md)
+- **Cold start is about 2–3 minutes** after the Render service has slept (15 min idle): JVM startup on 0.1 CPU took about 154 s in a local test with the same limits. The first redirect after idle is that slow too.
+- **Render Key Value is in-memory only:** a restart empties the cache and resets rate-limit counters. The cache refills from PostgreSQL on the next lookups.
+- **Single instance:** Neon's free plan has 100 CU-hours a month and Render's free plan has 750 instance hours per workspace, and other free services in the same workspace share those hours.
+- **Metrics are not public** in the `prod` profile (only `/actuator/health`); there's no hosted Prometheus/Grafana on the free plan.
