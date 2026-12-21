@@ -1,6 +1,6 @@
 // Thin typed client over the backend. Errors surface the server's Problem Details message.
 
-export interface User { id: number; email: string }
+export interface User { id: number; email: string; role: 'USER' | 'ADMIN' }
 export interface TokenResponse { accessToken: string; expiresAt: string; user: User }
 export interface Link {
   id: number; shortCode: string; shortUrl: string; destinationUrl: string; customAlias: boolean
@@ -14,6 +14,12 @@ export interface TimeSeries { interval: 'day' | 'hour'; points: Point[] }
 export interface ReferrerCount { referrer: string; clicks: number }
 export interface Devices { mobile: number; desktop: number; tablet: number; bot: number; other: number }
 export interface TopLink { linkId: number; shortCode: string; destinationUrl: string; clicks: number }
+
+export interface AbuseReport {
+  id: number; shortCode: string; linkId: number; destinationUrl: string; linkStatus: string
+  reason: string; details: string | null; status: 'OPEN' | 'RESOLVED'; resolution: string | null
+  createdAt: string; resolvedAt: string | null; openReportsForLink: number
+}
 
 export class ApiError extends Error {
   status: number
@@ -81,5 +87,7 @@ export const api = {
     request<TimeSeries>('GET', `/api/v1/links/${id}/analytics/timeseries?${qs({ from, to, interval })}`),
   referrers: (id: number, from: string, to: string) => request<ReferrerCount[]>('GET', `/api/v1/links/${id}/analytics/referrers?${qs({ from, to })}`),
   devices: (id: number, from: string, to: string) => request<Devices>('GET', `/api/v1/links/${id}/analytics/devices?${qs({ from, to })}`),
+  abuseReports: (status: string, page: number) => request<{ items: AbuseReport[]; totalItems: number }>('GET', `/api/v1/admin/abuse-reports?${qs({ status, page, size: 20 })}`),
+  resolveReport: (id: number, action: 'DISABLE_LINK' | 'DISMISS') => request<AbuseReport>('POST', `/api/v1/admin/abuse-reports/${id}/resolve`, { action }),
   topLinks: (from: string, to: string) => request<TopLink[]>('GET', `/api/v1/analytics/top-links?${qs({ from, to, limit: 5 })}`),
 }

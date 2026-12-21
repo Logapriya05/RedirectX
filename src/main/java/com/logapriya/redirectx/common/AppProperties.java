@@ -14,7 +14,9 @@ public record AppProperties(
         Shortcode shortcode,
         Cache cache,
         Analytics analytics,
-        Outbox outbox) {
+        Outbox outbox,
+        RateLimits rateLimits,
+        Quota quota) {
 
     public record Security(String jwtSecret, Duration jwtTtl) {}
 
@@ -22,7 +24,14 @@ public record AppProperties(
 
     public record Cache(Duration maxTtl) {}
 
-    public record Analytics(String transport, String topic, int captureQueueCapacity, String visitorHashSecret) {}
+    public record Analytics(String transport, String topic, int captureQueueCapacity, String visitorHashSecret,
+                            Duration rawRetention) {}
 
     public record Outbox(Duration pollInterval, int batchSize, int maxAttempts) {}
+
+    /** Per-window request limits; 0 disables a limit. */
+    public record RateLimits(int linkCreatePerUserPerMinute, int authPerIpPerMinute,
+                             int redirectPerIpPerMinute, int abuseReportPerIpPerHour) {}
+
+    public record Quota(int maxLinksPerUser) {}
 }

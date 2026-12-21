@@ -1,6 +1,7 @@
 package com.logapriya.redirectx.redirect;
 
 import java.net.URI;
+import java.time.Duration;
 
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -13,7 +14,10 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.logapriya.redirectx.analytics.ClickCaptureService;
+import com.logapriya.redirectx.common.AppProperties;
+import com.logapriya.redirectx.common.ClientIp;
 import com.logapriya.redirectx.common.GlobalExceptionHandler;
+import com.logapriya.redirectx.common.RateLimiter;
 
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
@@ -29,15 +33,30 @@ public class RedirectController {
     private final ClickCaptureService clickCapture;
     private final MeterRegistry metrics;
 
-    public RedirectController(RedirectService redirectService, ClickCaptureService clickCapture, MeterRegistry metrics) {
+    private final RateLimiter rateLimiter;
+    private final int perIpPerMinute;
+
+    public RedirectController(RedirectService redirectService, ClickCaptureService clickCapture, MeterRegistry metrics,
+                              RateLimiter rateLimiter, AppProperties props) {
         this.redirectService = redirectService;
         this.clickCapture = clickCapture;
         this.metrics = metrics;
+        this.rateLimiter = rateLimiter;
+        this.perIpPerMinute = props.rateLimits().redirectPerIpPerMinute();
     }
 
     @GetMapping("/r/{code}")
     public ResponseEntity<?> redirect(@PathVariable String code, HttpServletRequest request) {
         Timer.Sample sample = Timer.start(metrics);
+        // Per-IP limit against scraping/enumeration of codes. Fails open if Redis is down.
+        var limit = rateLimiter.check("redirect", ClientIp.of(request), perIpPerMinute, Duration.ofMinutes(1));
+        if (!limit.allowed()) {
+            sample.stop(metrics.timer("redirectx.redirect", "outcome", "rate_limited"));
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                    .header("Retry-After", String.valueOf(limit.retryAfterSeconds()))
+                    .cacheControl(CacheControl.noStore())
+                    .body(GlobalExceptionHandler.problem(HttpStatus.TOO_MANY_REQUESTS, "rate_limited", "Too many requests"));
+        }
         RedirectService.Resolution res = redirectService.resolve(code);
         ResponseEntity<?> response = switch (res.result()) {
             case REDIRECT -> {

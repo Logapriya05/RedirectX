@@ -72,6 +72,8 @@ public class JwtService {
                 .issuedAt(now)
                 .expiresAt(exp)
                 .claim("email", user.getEmail())
+                // Role is read at login; a promotion takes effect on the next login (token TTL bounds the delay)
+                .claim("roles", java.util.List.of(user.getRole()))
                 .build();
         JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();
         String token = encoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();

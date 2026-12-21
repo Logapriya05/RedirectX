@@ -13,7 +13,7 @@ class SecureRandomShortCodeGeneratorTest {
 
     @Test
     void producesFixedLengthBase62Codes() {
-        var props = new AppProperties("http://localhost:8080", null, null, new AppProperties.Shortcode(7, 5), null, null, null);
+        var props = new AppProperties("http://localhost:8080", null, null, new AppProperties.Shortcode(7, 5), null, null, null, null, null);
         var gen = new SecureRandomShortCodeGenerator(props);
         Set<String> seen = new HashSet<>();
         for (int i = 0; i < 20_000; i++) {

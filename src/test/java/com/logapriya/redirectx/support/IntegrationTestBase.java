@@ -40,7 +40,7 @@ public abstract class IntegrationTestBase {
 
     @BeforeEach
     void cleanState() {
-        jdbc.execute("TRUNCATE link_daily_visitors, link_referrer_daily_stats, link_hourly_stats, link_daily_stats, "
+        jdbc.execute("TRUNCATE audit_events, abuse_reports, link_daily_visitors, link_referrer_daily_stats, link_hourly_stats, link_daily_stats, "
                 + "click_events, outbox_events, links, users RESTART IDENTITY CASCADE");
         redis.getConnectionFactory().getConnection().serverCommands().flushDb();
     }

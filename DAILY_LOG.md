@@ -20,7 +20,8 @@
 | P2 Testcontainers + failure tests | Verified | 52 tests pass with local Postgres/Redis stopped; see 2026-12-21 Phase 2 entry |
 | P2 k6 warm/cold redirect benchmark | Verified | docs/performance.md |
 | P2 analytics batching + outbox index | Verified | 55 tests pass; drain ~1,000 → ~12,200 events/s (docs/performance.md) |
-| P2 rate limits/quotas/abuse, resilience, deployment | Not started | See docs/known-limitations.md |
+| P2 rate limits, quota, abuse reports + moderation, audit, retention | Verified | `AbuseProtectionIT` (7), `RateLimiterTest` (2); browser check of moderation page; smoke test 13/13 |
+| P2 Redis circuit breaker, deployment | Not started | See docs/known-limitations.md |
 
 ## 2026-12-21 — Phase 2: Testcontainers integration and failure tests
 
@@ -40,7 +41,10 @@
 
 **Analytics fix (same day):** batched set-based aggregation, Kafka batch listener (concurrency 3), outbox batch 500, V3 pending-only index, 24 h purge of published rows. Re-measuring exposed the outbox poll query scanning past published rows (159 ms/batch → 7 ms with the index). Drain ~12,200 events/s; backlog 0 right after a 4,669 req/s warm run. `./mvnw verify`: 55 tests, 0 failures.
 
-**Next:** rate limits/quotas and abuse reports.
+**Abuse protection (same day):** V4 migration (users.role, abuse_reports, audit_events, click retention index). Redis fixed-window rate limits (fail open), per-user quota with row lock, public abuse reports, admin moderation API + dashboard page, audit log, 90-day raw click retention. `./mvnw verify`: 64 tests, 0 failures. Smoke test 13/13 with default limits.
+- Bug found by the full test run: it hung. The outbox publisher held row locks while the aggregator waited for a second connection (REQUIRES_NEW), and that connection waited behind the publisher: a deadlock inside the app that PostgreSQL cannot see. Fixed by running the aggregator on the same connection under a JDBC savepoint, and by switching off scheduled jobs in tests.
+
+**Next:** Redis circuit breaker; then a deployment plan (needs Logapriya's go-ahead before any cost).
 
 ## 2026-12-21 — Work packages 1–3 (MVP)
 

@@ -78,6 +78,16 @@ app:
     topic: redirectx.click-events.v1
     capture-queue-capacity: 10000
     visitor-hash-secret: ${VISITOR_HASH_SECRET:}
+    # Raw click rows (and daily visitor keys) older than this are deleted; aggregates are kept
+    raw-retention: ${CLICK_RAW_RETENTION:P90D}
+  rate-limits:
+    link-create-per-user-per-minute: ${RATE_LIMIT_LINK_CREATE:30}
+    auth-per-ip-per-minute: ${RATE_LIMIT_AUTH:20}
+    redirect-per-ip-per-minute: ${RATE_LIMIT_REDIRECT:600}
+    abuse-report-per-ip-per-hour: ${RATE_LIMIT_ABUSE_REPORT:10}
+  quota:
+    # Links that are not deleted (active, disabled or expired) count toward the quota
+    max-links-per-user: ${QUOTA_MAX_LINKS:1000}
   outbox:
     poll-interval: PT1S
     batch-size: 500
