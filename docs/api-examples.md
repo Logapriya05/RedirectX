@@ -111,3 +111,27 @@ curl -s "$BASE/api/v1/analytics/top-links?limit=3" -H "$AUTH"
 // no / invalid token -> 401
 {"type":"https://redirectx.dev/problems/unauthorized","title":"Unauthorized","status":401,"detail":"Missing or invalid access token","code":"unauthorized"}
 ```
+
+## Abuse reports and moderation
+
+```bash
+# Anyone (token optional)
+curl -s -X POST $BASE/api/v1/abuse-reports -H 'Content-Type: application/json' \
+  -d '{"shortCode":"verify-acct","reason":"PHISHING","details":"Pretends to be a bank login page"}'
+{"id":1,"status":"OPEN"}                                              # 202 Accepted
+
+# Admin only (403 for normal users)
+curl -s "$BASE/api/v1/admin/abuse-reports?status=OPEN" -H "Authorization: Bearer $ADMIN_TOKEN"
+curl -s -X POST $BASE/api/v1/admin/abuse-reports/1/resolve -H "Authorization: Bearer $ADMIN_TOKEN" \
+  -H 'Content-Type: application/json' -d '{"action":"DISABLE_LINK"}'    # or {"action":"DISMISS"}
+```
+
+## Limits
+
+```json
+// Too many requests -> 429, with a Retry-After header (seconds)
+{"type":"https://redirectx.dev/problems/rate_limited","title":"Too Many Requests","status":429,"detail":"Too many requests, retry after 60 s","code":"rate_limited"}
+
+// Link quota reached -> 403
+{"type":"https://redirectx.dev/problems/quota_exceeded","title":"Forbidden","status":403,"detail":"Link quota reached (1000). Delete unused links to create new ones.","code":"quota_exceeded"}
+```

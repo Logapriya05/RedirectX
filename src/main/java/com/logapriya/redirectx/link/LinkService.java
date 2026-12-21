@@ -14,6 +14,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,6 +22,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.logapriya.redirectx.common.ApiException;
 import com.logapriya.redirectx.common.AppProperties;
+import com.logapriya.redirectx.common.AuditLog;
 import com.logapriya.redirectx.link.LinkDtos.CreateLinkRequest;
 import com.logapriya.redirectx.link.LinkDtos.LinkResponse;
 import com.logapriya.redirectx.link.LinkDtos.PageResponse;
@@ -42,10 +44,14 @@ public class LinkService {
     private final ApplicationEventPublisher events;
     private final AppProperties props;
     private final MeterRegistry metrics;
+    private final JdbcTemplate jdbc;
+    private final AuditLog audit;
 
     public LinkService(LinkRepository links, ShortCodeGenerator generator, UrlPolicy urlPolicy,
                        TransactionTemplate tx, ApplicationEventPublisher events, AppProperties props,
-                       MeterRegistry metrics) {
+                       MeterRegistry metrics, JdbcTemplate jdbc, AuditLog audit) {
+        this.jdbc = jdbc;
+        this.audit = audit;
         this.links = links;
         this.generator = generator;
         this.urlPolicy = urlPolicy;
@@ -74,8 +80,12 @@ public class LinkService {
         for (int attempt = 1; attempt <= maxAttempts; attempt++) {
             String code = custom ? alias : generator.next();
             try {
-                Link saved = tx.execute(s ->
-                        links.saveAndFlush(new Link(ownerId, code, destination, custom, req.expiresAt())));
+                Link saved = tx.execute(s -> {
+                    enforceQuota(ownerId);
+                    Link l = links.saveAndFlush(new Link(ownerId, code, destination, custom, req.expiresAt()));
+                    audit.record(ownerId, "LINK_CREATED", l.getId(), null);
+                    return l;
+                });
                 if (attempt > 1) metrics.counter("redirectx.shortcode.retries").increment(attempt - 1);
                 return toResponse(saved);
             } catch (DataIntegrityViolationException e) {
@@ -89,6 +99,21 @@ public class LinkService {
         }
         throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "code_generation_failed",
                 "Could not allocate a unique short code, please retry");
+    }
+
+    /**
+     * Locks the owner's user row, so concurrent creates by the same user serialise on it and the
+     * count below cannot be raced past the limit. Other users are not blocked.
+     */
+    private void enforceQuota(long ownerId) {
+        int max = props.quota().maxLinksPerUser();
+        if (max <= 0) return;
+        jdbc.queryForObject("SELECT id FROM users WHERE id = ? FOR UPDATE", Long.class, ownerId);
+        Long count = jdbc.queryForObject("SELECT count(*) FROM links WHERE owner_id = ? AND status <> 'DELETED'", Long.class, ownerId);
+        if (count != null && count >= max) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "quota_exceeded",
+                    "Link quota reached (" + max + "). Delete unused links to create new ones.");
+        }
     }
 
     static boolean isShortCodeConflict(Throwable e) {
@@ -154,6 +179,7 @@ public class LinkService {
     @Transactional
     public LinkResponse update(long ownerId, long linkId, UpdateLinkRequest req) {
         Link link = getOwned(ownerId, linkId);
+        audit.record(ownerId, "LINK_UPDATED", linkId, null);
         if (req.destinationUrl() != null) {
             link.changeDestination(urlPolicy.validateDestination(req.destinationUrl()));
         }
@@ -172,7 +198,19 @@ public class LinkService {
     public LinkResponse disable(long ownerId, long linkId) {
         Link link = getOwned(ownerId, linkId);
         link.disable();
+        audit.record(ownerId, "LINK_DISABLED", linkId, null);
         return saveAndNotify(link);
+    }
+
+    /** Moderation: disables any user's link. Caller must be an admin (enforced by SecurityConfig). */
+    @Transactional
+    public void adminDisable(long adminId, long linkId, String reason) {
+        Link link = links.findById(linkId).orElseThrow(() -> ApiException.notFound("Link"));
+        if (link.getStatus() == LinkStatus.ACTIVE) {
+            link.disable();
+            saveAndNotify(link);
+        }
+        audit.record(adminId, "LINK_DISABLED_BY_ADMIN", linkId, reason);
     }
 
     /** Soft delete: the row and its code stay, so the code can never be reissued to another owner. */
@@ -180,6 +218,7 @@ public class LinkService {
     public void delete(long ownerId, long linkId) {
         Link link = getOwned(ownerId, linkId);
         link.delete();
+        audit.record(ownerId, "LINK_DELETED", linkId, null);
         saveAndNotify(link);
     }
 

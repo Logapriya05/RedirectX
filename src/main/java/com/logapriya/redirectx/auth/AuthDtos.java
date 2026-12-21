@@ -18,5 +18,5 @@ public final class AuthDtos {
 
     public record TokenResponse(String accessToken, String tokenType, Instant expiresAt, UserResponse user) {}
 
-    public record UserResponse(Long id, String email) {}
+    public record UserResponse(Long id, String email, String role) {}
 }

@@ -32,7 +32,7 @@ class RequestClassifierTest {
     @Test
     void visitorKeyIsStableWithinADayAndRotatesDaily() {
         var c = new RequestClassifier(new AppProperties(null, null, null, null, null,
-                new AppProperties.Analytics("local", "t", 10, "secret"), null));
+                new AppProperties.Analytics("local", "t", 10, "secret", null), null, null, null));
         LocalDate d = LocalDate.of(2026, 12, 21);
         String k1 = c.visitorKey(d, "203.0.113.7", "UA");
         assertThat(k1).hasSize(32).doesNotContain("203.0.113.7");

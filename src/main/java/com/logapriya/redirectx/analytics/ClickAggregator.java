@@ -1,6 +1,7 @@
 package com.logapriya.redirectx.analytics;
 
 import java.sql.Connection;
+import java.sql.Savepoint;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -17,7 +18,6 @@ import java.util.UUID;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import io.micrometer.core.instrument.Counter;
@@ -34,8 +34,14 @@ import io.micrometer.core.instrument.MeterRegistry;
  *       lock rows in the same order (no deadlocks).</li>
  * </ol>
  * A crash anywhere rolls the whole batch back, so redelivery applies each event exactly once.
- * REQUIRES_NEW: the batch commits on its own, independent of the caller's transaction (the
- * outbox publisher); if the caller then fails to mark rows published, the replay is deduplicated.
+ *
+ * <p>Failure isolation: the batch runs under a JDBC savepoint on the caller's connection. Inside the
+ * outbox publisher's transaction, a failed batch rolls back only its own work and the caller can
+ * retry events one by one. A {@link BatchRejectedException} is deliberately not a rollback trigger,
+ * so it does not poison the publisher's transaction. (REQUIRES_NEW was tried first: it opened a
+ * second connection while the publisher held outbox row locks, an app-level deadlock PostgreSQL
+ * cannot detect. Spring's NESTED propagation is not supported by the Hibernate JPA dialect, hence
+ * the manual savepoint.) Without an outer transaction (Kafka consumer) it simply starts a new one.
  */
 @Component
 public class ClickAggregator {
@@ -50,6 +56,7 @@ public class ClickAggregator {
     }
 
     /** @return true if applied, false if it was a duplicate. */
+    @Transactional(noRollbackFor = BatchRejectedException.class) // self-call skips applyBatch's proxy
     public boolean apply(ClickEvent e) {
         return applyBatch(List.of(e)) == 1;
     }
@@ -93,9 +100,30 @@ public class ClickAggregator {
     }
 
     /** @return number of events newly applied (the rest were duplicates). */
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Transactional(noRollbackFor = BatchRejectedException.class)
     public int applyBatch(List<ClickEvent> events) {
         if (events.isEmpty()) return 0;
+        return jdbc.execute((ConnectionCallback<Integer>) con -> {
+            Savepoint sp = con.setSavepoint();
+            try {
+                int n = applyInsideSavepoint(events);
+                con.releaseSavepoint(sp);
+                return n;
+            } catch (RuntimeException e) {
+                con.rollback(sp);
+                throw new BatchRejectedException(e);
+            }
+        });
+    }
+
+    /** Thrown after the batch's own work was rolled back to its savepoint. */
+    public static class BatchRejectedException extends RuntimeException {
+        BatchRejectedException(RuntimeException cause) {
+            super(cause.getMessage(), cause);
+        }
+    }
+
+    private int applyInsideSavepoint(List<ClickEvent> events) {
         Map<UUID, ClickEvent> byId = new LinkedHashMap<>();
         for (ClickEvent e : events) byId.putIfAbsent(e.eventId(), e); // in-batch duplicates
 

@@ -26,6 +26,9 @@ public class User {
     @Column(nullable = false)
     private String status = "ACTIVE";
 
+    @Column(nullable = false)
+    private String role = "USER";
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 
@@ -40,5 +43,6 @@ public class User {
     public String getEmail() { return email; }
     public String getPasswordHash() { return passwordHash; }
     public String getStatus() { return status; }
+    public String getRole() { return role; }
     public Instant getCreatedAt() { return createdAt; }
 }

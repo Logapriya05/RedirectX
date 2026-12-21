@@ -93,6 +93,19 @@ CI runs the same `./mvnw verify` and builds the frontend.
 | `APP_PUBLIC_BASE_URL` | `http://localhost:8080` | Used to build short URLs and block redirect loops |
 | `APP_CORS_ORIGINS` | `http://localhost:5173` | Allowed browser origins |
 | `LOG_FORMAT` | *(plain)* | `ecs` or `logstash` for structured JSON logs |
+| `RATE_LIMIT_LINK_CREATE` | `30` | Link creations per user per minute (0 = off) |
+| `RATE_LIMIT_AUTH` | `20` | Login + register attempts per IP per minute |
+| `RATE_LIMIT_REDIRECT` | `600` | Redirects per IP per minute (set `0` for load tests) |
+| `RATE_LIMIT_ABUSE_REPORT` | `10` | Abuse reports per IP per hour |
+| `QUOTA_MAX_LINKS` | `1000` | Non-deleted links per user |
+| `CLICK_RAW_RETENTION` | `P90D` | Raw click rows and visitor keys older than this are deleted daily (aggregates kept) |
+
+## Abuse handling and admins
+
+- Anyone can report a link: `POST /api/v1/abuse-reports` with `{"shortCode","reason","details"}` (reasons: PHISHING, MALWARE, SPAM, ILLEGAL, OTHER).
+- Admins see a **Moderation** page in the dashboard (or `GET /api/v1/admin/abuse-reports`) and can disable the link or dismiss the report. Every admin action is written to `audit_events`.
+- There is no API to become an admin. Promote an account in the database, then log in again:
+  `docker compose exec postgres psql -U postgres -d redirectx -c "UPDATE users SET role='ADMIN' WHERE email='you@example.com'"`
 
 ## Observability
 
@@ -101,7 +114,7 @@ CI runs the same `./mvnw verify` and builds the frontend.
 `redirectx_cache_pending_invalidations`, `redirectx_clicks_captured_total`, `redirectx_clicks_dropped_total`,
 `redirectx_clicks_capture_queue`, `redirectx_outbox_backlog`, `redirectx_outbox_oldest_pending_age_seconds`,
 `redirectx_outbox_dead`, `redirectx_outbox_publish_failures_total`, `redirectx_analytics_events_total{result=applied|duplicate}`,
-`redirectx_shortcode_collisions_total`. Kafka consumer lag: `kafka-consumer-groups.sh --describe --group redirectx-analytics`.
+`redirectx_shortcode_collisions_total`, `redirectx_ratelimit_rejected_total{bucket}`, `redirectx_ratelimit_errors_total{bucket}`. Kafka consumer lag: `kafka-consumer-groups.sh --describe --group redirectx-analytics`.
 
 ## Performance
 
@@ -110,6 +123,5 @@ Method, caveats and the analytics-throughput finding: [docs/performance.md](docs
 
 ## Limitations
 
-Rate limits, quotas, abuse reporting/moderation, admin role, click-data retention job
-and deployment are **not implemented yet** (Phase 2).
+Deployment, a Redis circuit breaker and tracing are **not implemented yet**.
 Full list: [docs/known-limitations.md](docs/known-limitations.md).

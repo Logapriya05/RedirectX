@@ -33,6 +33,13 @@ public class GlobalExceptionHandler {
         return problem(ex.status(), ex.code(), ex.getMessage());
     }
 
+    @ExceptionHandler(RateLimitedException.class)
+    org.springframework.http.ResponseEntity<ProblemDetail> handleRateLimited(RateLimitedException ex) {
+        return org.springframework.http.ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header("Retry-After", String.valueOf(ex.retryAfterSeconds()))
+                .body(problem(HttpStatus.TOO_MANY_REQUESTS, "rate_limited", ex.getMessage()));
+    }
+
     @ExceptionHandler(MethodArgumentNotValidException.class)
     ProblemDetail handleValidation(MethodArgumentNotValidException ex) {
         Map<String, String> errors = new LinkedHashMap<>();

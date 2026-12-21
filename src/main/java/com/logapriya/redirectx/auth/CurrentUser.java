@@ -15,4 +15,10 @@ public final class CurrentUser {
         }
         throw new IllegalStateException("No authenticated user");
     }
+
+    /** For endpoints that work with or without a login (e.g. abuse reports). */
+    public static Long idOrNull() {
+        var auth = SecurityContextHolder.getContext().getAuthentication();
+        return auth instanceof JwtAuthenticationToken jwt ? Long.valueOf(jwt.getToken().getSubject()) : null;
+    }
 }

@@ -106,7 +106,7 @@ class RedirectCacheIT extends IntegrationTestBase {
             docker.unpauseContainerCmd(REDIS.getContainerId()).exec();
         }
         com.logapriya.redirectx.support.Await.until(java.time.Duration.ofSeconds(15), "queued invalidation applied",
-                () -> cache.pendingCount() == 0);
+                () -> { cache.retryPending(); return cache.pendingCount() == 0; });
         // Redis is back and holds DISABLED, not the stale ACTIVE copy: a cache hit must not redirect
         assertThat(cache.get("pause1").value().status()).isEqualTo(LinkStatus.DISABLED);
         mvc.perform(get("/r/pause1")).andExpect(status().isGone());

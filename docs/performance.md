@@ -72,7 +72,8 @@ run instead of building up a backlog. Both share the same 4 vCPUs.
 
 ```bash
 docker compose up -d
-./mvnw -q package -DskipTests && DB_POOL_SIZE=20 java -Xmx1g -jar target/redirectx-0.0.1-SNAPSHOT.jar &
+./mvnw -q package -DskipTests && RATE_LIMIT_REDIRECT=0 DB_POOL_SIZE=20 java -Xmx1g -jar target/redirectx-0.0.1-SNAPSHOT.jar &
+# RATE_LIMIT_REDIRECT=0: all k6 traffic comes from one IP and would otherwise be limited to 600/min
 psql postgresql://postgres:postgres@localhost:5432/redirectx -f loadtest/seed.sql
 K="docker run --rm --network host -u $(id -u) -v $PWD/loadtest:/scripts grafana/k6 run"
 $K -e SCENARIO=warm --duration 20s /scripts/redirect.js          # JIT warm-up, ignore

@@ -4,6 +4,6 @@ app:
     jwt-secret: test-secret-test-secret-test-secret-0123456789
   analytics:
     visitor-hash-secret: test-visitor-secret
-  outbox:
-    # Tests drive the publisher explicitly
-    poll-interval: PT1H
+  # Tests call scheduled jobs (outbox publisher, cache retry, purges) explicitly
+  scheduling:
+    enabled: false

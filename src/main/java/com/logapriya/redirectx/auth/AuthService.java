@@ -58,6 +58,6 @@ public class AuthService {
 
     private TokenResponse token(User user) {
         JwtService.IssuedToken t = jwtService.issue(user);
-        return new TokenResponse(t.value(), "Bearer", t.expiresAt(), new UserResponse(user.getId(), user.getEmail()));
+        return new TokenResponse(t.value(), "Bearer", t.expiresAt(), new UserResponse(user.getId(), user.getEmail(), user.getRole()));
     }
 }

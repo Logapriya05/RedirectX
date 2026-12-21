@@ -1,5 +1,7 @@
 package com.logapriya.redirectx.link;
 
+import java.time.Duration;
+
 import jakarta.validation.Valid;
 
 import org.springframework.http.HttpStatus;
@@ -15,6 +17,8 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.logapriya.redirectx.auth.CurrentUser;
+import com.logapriya.redirectx.common.AppProperties;
+import com.logapriya.redirectx.common.RateLimiter;
 import com.logapriya.redirectx.link.LinkDtos.CreateLinkRequest;
 import com.logapriya.redirectx.link.LinkDtos.LinkResponse;
 import com.logapriya.redirectx.link.LinkDtos.PageResponse;
@@ -26,15 +30,21 @@ import com.logapriya.redirectx.link.LinkDtos.UpdateLinkRequest;
 public class LinkController {
 
     private final LinkService linkService;
+    private final RateLimiter rateLimiter;
+    private final AppProperties props;
 
-    public LinkController(LinkService linkService) {
+    public LinkController(LinkService linkService, RateLimiter rateLimiter, AppProperties props) {
         this.linkService = linkService;
+        this.rateLimiter = rateLimiter;
+        this.props = props;
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public LinkResponse create(@Valid @RequestBody CreateLinkRequest req) {
-        return linkService.create(CurrentUser.id(), req);
+        long user = CurrentUser.id();
+        rateLimiter.enforce("link-create", String.valueOf(user), props.rateLimits().linkCreatePerUserPerMinute(), Duration.ofMinutes(1));
+        return linkService.create(user, req);
     }
 
     @GetMapping

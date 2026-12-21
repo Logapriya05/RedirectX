@@ -13,7 +13,7 @@ import com.logapriya.redirectx.common.AppProperties;
 class UrlPolicyTest {
 
     private final UrlPolicy policy = new UrlPolicy(
-            new AppProperties("https://rdx.example", null, null, null, null, null, null));
+            new AppProperties("https://rdx.example", null, null, null, null, null, null, null, null));
 
     @Test
     void acceptsHttpAndHttps() {
