@@ -1,5 +1,6 @@
 package com.logapriya.redirectx.redirect;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -30,7 +31,8 @@ import io.micrometer.core.instrument.MeterRegistry;
  * slow reader then writes its stale ACTIVE copy back: the script rejects it.
  *
  * <p>Every Redis call is bounded by the client timeout (200 ms by default) and failures degrade
- * to a database lookup instead of failing the redirect.
+ * to a database lookup instead of failing the redirect. A {@link CircuitBreaker} stops calling
+ * Redis after repeated failures, so during an outage redirects skip the timeout entirely.
  */
 @Component
 public class LinkCache {
@@ -53,35 +55,53 @@ public class LinkCache {
     private final StringRedisTemplate redis;
     private final ObjectMapper mapper;
     private final Duration maxTtl;
-    private final Counter hits, misses, errors;
+    private final Counter hits, misses, errors, skipped;
+    private final CircuitBreaker breaker;
     /** Invalidations that failed while Redis was unreachable; retried until they succeed. */
     private final Map<String, CachedLink> pendingWrites = new ConcurrentHashMap<>();
 
-    public LinkCache(StringRedisTemplate redis, ObjectMapper mapper, AppProperties props, MeterRegistry metrics) {
+    public LinkCache(StringRedisTemplate redis, ObjectMapper mapper, AppProperties props, MeterRegistry metrics,
+                     Clock clock) {
         this.redis = redis;
         this.mapper = mapper;
         this.maxTtl = props.cache().maxTtl();
         this.hits = metrics.counter("redirectx.cache.requests", "result", "hit");
         this.misses = metrics.counter("redirectx.cache.requests", "result", "miss");
         this.errors = metrics.counter("redirectx.cache.requests", "result", "error");
+        this.skipped = metrics.counter("redirectx.cache.requests", "result", "skipped");
+        this.breaker = new CircuitBreaker(props.cache().breakerFailureThreshold(), props.cache().breakerOpenFor(), clock);
+        metrics.gauge("redirectx.cache.circuit_open", breaker, b -> b.state() == CircuitBreaker.State.CLOSED ? 0 : 1);
         metrics.gaugeMapSize("redirectx.cache.pending_invalidations", List.of(), pendingWrites);
     }
 
     static String key(String code) { return KEY_PREFIX + code; }
 
     public Lookup get(String code) {
+        if (!breaker.tryAcquire()) {
+            skipped.increment();
+            return new Lookup(Outcome.ERROR, null);
+        }
+        Object data;
         try {
-            Object data = redis.opsForHash().get(key(code), "data");
+            data = redis.opsForHash().get(key(code), "data");
+            breaker.onSuccess();
+        } catch (Exception e) {
+            breaker.onFailure();
+            errors.increment();
+            log.warn("Redis lookup failed, falling back to PostgreSQL: {}", e.toString());
+            return new Lookup(Outcome.ERROR, null);
+        }
+        try {
             if (data == null) {
                 misses.increment();
                 return new Lookup(Outcome.MISS, null);
             }
             hits.increment();
             return new Lookup(Outcome.HIT, mapper.readValue(data.toString(), CachedLink.class));
-        } catch (Exception e) {
-            errors.increment();
-            log.warn("Redis lookup failed, falling back to PostgreSQL: {}", e.toString());
-            return new Lookup(Outcome.ERROR, null);
+        } catch (Exception e) { // unreadable entry: treat as a miss so it gets rewritten
+            log.warn("Unreadable cache entry for {}: {}", code, e.toString());
+            misses.increment();
+            return new Lookup(Outcome.MISS, null);
         }
     }
 
@@ -124,11 +144,21 @@ public class LinkCache {
 
     int pendingCount() { return pendingWrites.size(); }
 
+    /** Throws if Redis fails or the circuit is open; callers decide whether to queue a retry. */
     private void write(String code, CachedLink link, Duration ttl) throws Exception {
         String json = mapper.writeValueAsString(link);
-        redis.execute(PUT_IF_NEWER, List.of(key(code)),
-                String.valueOf(link.version()), json, String.valueOf(ttl.toMillis()));
+        if (!breaker.tryAcquire()) throw new IllegalStateException("Redis circuit open");
+        try {
+            redis.execute(PUT_IF_NEWER, List.of(key(code)),
+                    String.valueOf(link.version()), json, String.valueOf(ttl.toMillis()));
+            breaker.onSuccess();
+        } catch (RuntimeException e) {
+            breaker.onFailure();
+            throw e;
+        }
     }
+
+    CircuitBreaker.State circuitState() { return breaker.state(); }
 
     Optional<Duration> ttlFor(CachedLink link) {
         Duration ttl = maxTtl;

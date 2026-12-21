@@ -13,7 +13,7 @@
 - **Role changes apply at next login** (the role is a JWT claim; tokens live 2 h).
 - **Click loss window:** clicks sit in an in-memory queue (≤ 10 000) before reaching the outbox. A JVM crash loses them; a full queue drops new clicks (counted in `redirectx_clicks_dropped_total`). See ADR-005.
 - **Stale cache after crash during a Redis outage:** a failed post-commit cache update is retried in memory only. If the app also restarts before Redis recovers, the stale entry can survive until its TTL (≤ `CACHE_MAX_TTL`, default 1 h). Expiry is still enforced on every hit.
-- **Redis outage costs ~200 ms per redirect:** every request still tries Redis and waits out the timeout before falling back (measured locally: ~0.21 s vs ~5 ms). A circuit breaker (Resilience4j) would skip Redis while it is down; Phase 2.
+- **Redis outage:** the first 5 requests after Redis goes down each wait out the 200 ms timeout; then the circuit breaker opens and redirects skip Redis (measured locally: ~9 ms each, served from PostgreSQL). Every 5 s one request probes Redis; a failed probe costs that one request ~200 ms. The breaker state is per app instance. While it is open, all redirect traffic lands on PostgreSQL.
 - **No negative caching:** requests for unknown codes always reach PostgreSQL; the per-IP redirect limit bounds this per client.
 - **No stampede protection:** concurrent misses on a hot key all query PostgreSQL once each.
 - **Outbox publisher holds row locks while sending** (bounded by Kafka timeouts, ~10 s). Fine for one or a few instances.

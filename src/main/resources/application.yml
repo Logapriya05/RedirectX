@@ -72,6 +72,9 @@ app:
     max-attempts: 5
   cache:
     max-ttl: ${CACHE_MAX_TTL:PT1H}
+    # After N consecutive Redis failures, skip Redis for this long, then let one probe through
+    breaker-failure-threshold: ${CACHE_BREAKER_FAILURES:5}
+    breaker-open-for: ${CACHE_BREAKER_OPEN_FOR:PT5S}
   analytics:
     # kafka = outbox -> Kafka -> consumer; local = outbox -> in-process worker (no broker needed)
     transport: ${ANALYTICS_TRANSPORT:local}

@@ -66,3 +66,13 @@ Format: context → decision → alternatives → consequences.
 - **Abuse reports:** public `POST /api/v1/abuse-reports` (anonymous allowed, rate limited). `users.role` (USER/ADMIN) is put in the JWT `roles` claim and mapped to `ROLE_*`; `/api/v1/admin/**` requires ADMIN. Disabling from a report resolves all open reports on that link and goes through the normal cache-invalidation path. No API grants admin; promotion is a deliberate SQL step.
 - **Audit:** `audit_events` rows written in the same transaction as the change (create, update, disable, delete, admin disable, dismiss).
 - **Retention:** daily job deletes `click_events` and `link_daily_visitors` older than 90 days in 5,000-row chunks; aggregates are kept.
+
+## ADR-013 Hand-rolled circuit breaker for the Redis cache
+
+**Context.** With Redis down, every redirect waited out the 200 ms client timeout before falling back to PostgreSQL (~0.21 s per redirect instead of ~10 ms).
+
+**Decision.** A small `CircuitBreaker` class (CLOSED, OPEN, HALF_OPEN) guards every cache call. After 5 consecutive failures it opens for 5 s and calls go straight to PostgreSQL. After that, one request probes Redis: success closes the circuit, failure opens it for another 5 s. Cache writes that are skipped while it is open go to the existing retry queue, so invalidations are not lost.
+
+**Why not Resilience4j.** About 70 lines cover the one place we need it, there is no new dependency, and the state machine is easy to explain and unit test. If more call sites need breakers, retries or bulkheads, switch to Resilience4j.
+
+**Consequence.** Measured locally with Redis shut down: 5 requests at ~0.21 s, then 20 requests averaging ~10 ms. The circuit closed again on the first request after Redis came back. While it is open, PostgreSQL takes all redirect reads, so its pool size matters more during an outage.

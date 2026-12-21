@@ -44,7 +44,9 @@
 **Abuse protection (same day):** V4 migration (users.role, abuse_reports, audit_events, click retention index). Redis fixed-window rate limits (fail open), per-user quota with row lock, public abuse reports, admin moderation API + dashboard page, audit log, 90-day raw click retention. `./mvnw verify`: 64 tests, 0 failures. Smoke test 13/13 with default limits.
 - Bug found by the full test run: it hung. The outbox publisher held row locks while the aggregator waited for a second connection (REQUIRES_NEW), and that connection waited behind the publisher: a deadlock inside the app that PostgreSQL cannot see. Fixed by running the aggregator on the same connection under a JDBC savepoint, and by switching off scheduled jobs in tests.
 
-**Next:** Redis circuit breaker; then a deployment plan (needs Logapriya's go-ahead before any cost).
+**Redis circuit breaker (same day):** `CircuitBreaker` around every cache call (ADR-013), metric `redirectx_cache_circuit_open`. Run against the real app with Redis shut down: 5 redirects at ~0.21 s, then 20 averaging 0.0097 s, all 302. After Redis restarted the circuit closed (gauge 1 → 0). Smoke test 13/13. `./mvnw verify`: 68 tests, 0 failures (34 unit, 34 integration).
+
+**Next:** a deployment plan (needs Logapriya's go-ahead before any cost).
 
 ## 2026-12-21 — Work packages 1–3 (MVP)
 

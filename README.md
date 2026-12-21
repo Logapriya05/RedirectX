@@ -90,6 +90,7 @@ CI runs the same `./mvnw verify` and builds the frontend.
 | `ANALYTICS_TRANSPORT` | `local` | `local` (no broker) or `kafka` |
 | `KAFKA_BOOTSTRAP_SERVERS` | `localhost:9092` | Kafka |
 | `CACHE_MAX_TTL` | `PT1H` | Upper bound on a cache entry's life |
+| `CACHE_BREAKER_FAILURES` / `CACHE_BREAKER_OPEN_FOR` | `5`, `PT5S` | Circuit breaker: after N consecutive Redis failures, skip Redis for this long (`0` disables) |
 | `APP_PUBLIC_BASE_URL` | `http://localhost:8080` | Used to build short URLs and block redirect loops |
 | `APP_CORS_ORIGINS` | `http://localhost:5173` | Allowed browser origins |
 | `LOG_FORMAT` | *(plain)* | `ecs` or `logstash` for structured JSON logs |
