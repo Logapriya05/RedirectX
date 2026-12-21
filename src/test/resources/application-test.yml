@@ -1,0 +1,11 @@
+spring:
+  datasource:
+    url: ${TEST_DB_URL:jdbc:postgresql://localhost:5432/redirectx_test}
+app:
+  security:
+    jwt-secret: test-secret-test-secret-test-secret-0123456789
+  analytics:
+    visitor-hash-secret: test-visitor-secret
+  outbox:
+    # Tests drive the publisher explicitly
+    poll-interval: PT1H

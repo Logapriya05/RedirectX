@@ -1,0 +1,54 @@
+package com.logapriya.redirectx.support;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+/**
+ * Runs against a real PostgreSQL (redirectx_test) and Redis. CI provides both as service
+ * containers; locally use docker compose. (Testcontainers is planned for Phase 2.)
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+public abstract class IntegrationTestBase {
+
+    @Autowired protected MockMvc mvc;
+    @Autowired protected JdbcTemplate jdbc;
+    @Autowired protected StringRedisTemplate redis;
+    @Autowired protected ObjectMapper mapper;
+
+    @BeforeEach
+    void cleanState() {
+        jdbc.execute("TRUNCATE link_daily_visitors, link_referrer_daily_stats, link_hourly_stats, link_daily_stats, "
+                + "click_events, outbox_events, links, users RESTART IDENTITY CASCADE");
+        redis.getConnectionFactory().getConnection().serverCommands().flushDb();
+    }
+
+    protected String registerAndGetToken(String email) throws Exception {
+        String body = mvc.perform(post("/api/v1/auth/register").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + email + "\",\"password\":\"password123\"}"))
+                .andReturn().getResponse().getContentAsString();
+        return mapper.readTree(body).get("accessToken").asText();
+    }
+
+    protected JsonNode createLink(String token, String json) throws Exception {
+        var res = mvc.perform(post("/api/v1/links").header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON).content(json)).andReturn().getResponse();
+        if (res.getStatus() != 201) throw new AssertionError("create failed: " + res.getStatus() + " " + res.getContentAsString());
+        return mapper.readTree(res.getContentAsString());
+    }
+
+    protected static String bearer(String token) { return "Bearer " + token; }
+}

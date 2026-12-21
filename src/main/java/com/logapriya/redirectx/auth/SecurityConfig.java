@@ -1,0 +1,82 @@
+package com.logapriya.redirectx.auth;
+
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.logapriya.redirectx.common.AppProperties;
+import com.logapriya.redirectx.common.GlobalExceptionHandler;
+
+import jakarta.servlet.http.HttpServletResponse;
+
+/**
+ * Stateless JWT security. CSRF is disabled because auth is a bearer header, not a cookie,
+ * so a cross-site form cannot attach the credential.
+ */
+@Configuration
+public class SecurityConfig {
+
+    @Bean
+    SecurityFilterChain filterChain(HttpSecurity http, ObjectMapper mapper) throws Exception {
+        http
+            .csrf(c -> c.disable())
+            .cors(c -> {})
+            .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+            .authorizeHttpRequests(a -> a
+                .requestMatchers(HttpMethod.GET, "/r/**").permitAll()
+                .requestMatchers("/api/v1/auth/**").permitAll()
+                .requestMatchers("/actuator/health/**", "/actuator/info", "/actuator/prometheus").permitAll()
+                .requestMatchers("/error").permitAll()
+                .anyRequest().authenticated())
+            .oauth2ResourceServer(o -> o
+                .jwt(j -> {})
+                .authenticationEntryPoint((req, res, ex) ->
+                    writeProblem(res, mapper, HttpStatus.UNAUTHORIZED, "unauthorized", "Missing or invalid access token")))
+            .exceptionHandling(e -> e
+                .authenticationEntryPoint((req, res, ex) ->
+                    writeProblem(res, mapper, HttpStatus.UNAUTHORIZED, "unauthorized", "Missing or invalid access token"))
+                .accessDeniedHandler((req, res, ex) ->
+                    writeProblem(res, mapper, HttpStatus.FORBIDDEN, "forbidden", "Access denied")));
+        return http.build();
+    }
+
+    private static void writeProblem(HttpServletResponse res, ObjectMapper mapper, HttpStatus status,
+                                     String code, String detail) throws java.io.IOException {
+        res.setStatus(status.value());
+        res.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
+        mapper.writeValue(res.getOutputStream(), GlobalExceptionHandler.problem(status, code, detail));
+    }
+
+    @Bean
+    JwtDecoder jwtDecoder(JwtService jwtService) {
+        return jwtService.decoder();
+    }
+
+    @Bean
+    PasswordEncoder passwordEncoder() {
+        return new BCryptPasswordEncoder();
+    }
+
+    @Bean
+    CorsConfigurationSource corsConfigurationSource(AppProperties props) {
+        CorsConfiguration cfg = new CorsConfiguration();
+        cfg.setAllowedOrigins(props.corsAllowedOrigins());
+        cfg.addAllowedMethod("*");
+        cfg.addAllowedHeader("*");
+        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+        source.registerCorsConfiguration("/api/**", cfg);
+        return source;
+    }
+}
