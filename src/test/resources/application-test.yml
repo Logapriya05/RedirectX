@@ -1,6 +1,4 @@
-spring:
-  datasource:
-    url: ${TEST_DB_URL:jdbc:postgresql://localhost:5432/redirectx_test}
+# Datasource, Redis and Kafka connection details come from Testcontainers (@ServiceConnection).
 app:
   security:
     jwt-secret: test-secret-test-secret-test-secret-0123456789

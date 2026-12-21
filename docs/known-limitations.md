@@ -5,8 +5,6 @@
 - Abuse reports (`POST /api/v1/abuse-reports`), admin role and moderation; `abuse_reports` / `audit_events` tables.
 - Domain allow/deny lists and safe-browsing checks for destinations (only scheme, userinfo, and self-loop are checked).
 - Raw click retention job (`click_events` grows without bound; aggregates are what the dashboard reads).
-- Testcontainers-based tests (integration tests currently need a local Postgres + Redis).
-- Kafka integration tests (the Kafka path was verified manually; see DAILY_LOG.md).
 - k6 load tests. **No performance numbers have been measured or published.**
 - Re-enabling a disabled link (spec lists disable only).
 - Deployment, OpenTelemetry tracing, Grafana dashboards, Resilience4j.

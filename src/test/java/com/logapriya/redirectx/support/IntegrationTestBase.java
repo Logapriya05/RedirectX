@@ -6,23 +6,32 @@ import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.containers.PostgreSQLContainer;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 /**
- * Runs against a real PostgreSQL (redirectx_test) and Redis. CI provides both as service
- * containers; locally use docker compose. (Testcontainers is planned for Phase 2.)
+ * Runs against real PostgreSQL and Redis started by Testcontainers (Docker required).
+ * {@code @ServiceConnection} points Spring's datasource and Redis settings at the containers.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 public abstract class IntegrationTestBase {
+
+    @ServiceConnection
+    protected static final PostgreSQLContainer<?> POSTGRES = Containers.POSTGRES;
+
+    @ServiceConnection(name = "redis")
+    protected static final GenericContainer<?> REDIS = Containers.REDIS;
 
     @Autowired protected MockMvc mvc;
     @Autowired protected JdbcTemplate jdbc;
