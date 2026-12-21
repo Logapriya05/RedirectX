@@ -1,0 +1,120 @@
+package com.logapriya.redirectx.analytics;
+
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import com.logapriya.redirectx.common.AppProperties;
+
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
+
+/**
+ * Polls pending outbox rows and delivers them through the configured transport.
+ *
+ * <p>FOR UPDATE SKIP LOCKED lets several app instances poll concurrently without picking the
+ * same rows. A row is marked published only after the transport confirms delivery; on failure
+ * it is rescheduled with exponential backoff. A crash after send but before the UPDATE causes a
+ * re-send, which is why consumers deduplicate by event_id (at-least-once + idempotency).
+ */
+@Component
+public class OutboxPublisher {
+
+    private static final Logger log = LoggerFactory.getLogger(OutboxPublisher.class);
+
+    private final JdbcTemplate jdbc;
+    private final TransactionTemplate tx;
+    private final ClickEventTransport transport;
+    private final AppProperties.Outbox cfg;
+    private final Counter published, failed;
+    private final AtomicLong backlog = new AtomicLong();
+    private final AtomicLong oldestPendingAgeSeconds = new AtomicLong();
+    private final AtomicLong deadCount = new AtomicLong();
+
+    record Row(long id, String aggregateId, String payload, int attempts) {}
+
+    public OutboxPublisher(JdbcTemplate jdbc, TransactionTemplate tx, ClickEventTransport transport,
+                           AppProperties props, MeterRegistry metrics) {
+        this.jdbc = jdbc;
+        this.tx = tx;
+        this.transport = transport;
+        this.cfg = props.outbox();
+        this.published = metrics.counter("redirectx.outbox.published");
+        this.failed = metrics.counter("redirectx.outbox.publish_failures");
+        metrics.gauge("redirectx.outbox.backlog", backlog);
+        metrics.gauge("redirectx.outbox.oldest_pending_age_seconds", oldestPendingAgeSeconds);
+        metrics.gauge("redirectx.outbox.dead", deadCount);
+    }
+
+    @Scheduled(fixedDelayString = "${app.outbox.poll-interval:PT1S}")
+    public void poll() {
+        try {
+            refreshGauges(); // before publishing too, so a stuck broker still shows the backlog
+            int n;
+            do {
+                n = publishBatch();
+            } while (n == cfg.batchSize());
+            refreshGauges();
+        } catch (Exception e) {
+            log.warn("Outbox poll failed: {}", e.toString());
+        }
+    }
+
+    /** Returns how many rows were delivered-or-attempted, or -1 if the batch stopped at a failure. */
+    public int publishBatch() {
+        Integer count = tx.execute(status -> {
+            List<Row> rows = jdbc.query("""
+                    SELECT id, aggregate_id, payload, attempts FROM outbox_events
+                    WHERE published_at IS NULL AND next_attempt_at <= now() AND attempts < ?
+                    ORDER BY id LIMIT ? FOR UPDATE SKIP LOCKED""",
+                    (rs, i) -> new Row(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getInt(4)),
+                    cfg.maxAttempts(), cfg.batchSize());
+            for (Row row : rows) {
+                try {
+                    transport.publish(row.aggregateId(), row.payload());
+                    jdbc.update("UPDATE outbox_events SET published_at = now(), attempts = attempts + 1 WHERE id = ?", row.id());
+                    published.increment();
+                } catch (Exception e) {
+                    failed.increment();
+                    Instant next = Instant.now().plus(backoff(row.attempts() + 1));
+                    String err = String.valueOf(e.getMessage());
+                    jdbc.update("UPDATE outbox_events SET attempts = attempts + 1, next_attempt_at = ?, last_error = ? WHERE id = ?",
+                            Timestamp.from(next), err.substring(0, Math.min(err.length(), 500)), row.id());
+                    log.warn("Outbox delivery failed for row {} (attempt {}): {}", row.id(), row.attempts() + 1, e.toString());
+                    // Transport is most likely down: stop here instead of waiting out a timeout per row.
+                    // Untouched rows stay pending and are picked up by the next poll.
+                    return -1;
+                }
+            }
+            return rows.size();
+        });
+        return count == null ? 0 : count;  // -1 = batch aborted after a delivery failure
+    }
+
+    static Duration backoff(int attempt) {
+        long seconds = Math.min(300, 1L << Math.min(attempt, 9)); // 2s, 4s, 8s ... capped at 5 min
+        return Duration.ofSeconds(seconds);
+    }
+
+    void refreshGauges() {
+        jdbc.query("""
+                SELECT count(*) FILTER (WHERE attempts < ?),
+                       coalesce(extract(epoch FROM now() - min(created_at) FILTER (WHERE attempts < ?)), 0),
+                       count(*) FILTER (WHERE attempts >= ?)
+                FROM outbox_events WHERE published_at IS NULL""",
+                rs -> {
+                    backlog.set(rs.getLong(1));
+                    oldestPendingAgeSeconds.set((long) rs.getDouble(2));
+                    deadCount.set(rs.getLong(3));
+                }, cfg.maxAttempts(), cfg.maxAttempts(), cfg.maxAttempts());
+    }
+}

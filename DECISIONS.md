@@ -1,0 +1,55 @@
+# Architecture decisions
+
+Format: context → decision → alternatives → consequences.
+
+## ADR-001 Spring Boot 3.5 and Java 21 (replacing the generated Boot 4.1 / Java 17 skeleton)
+- **Context:** The repo was a Spring Initializr skeleton on Boot 4.1.0 / Java 17. The build spec mandates Java 21 and Spring Boot 3.x.
+- **Decision:** Boot 3.5.16 (latest 3.x patch at the time), Java 21. Package renamed `com.logapriya.RedirectX` → `com.logapriya.redirectx` (Java packages are lowercase by convention). Lombok removed; records and plain classes keep the code explicit.
+- **Alternatives:** Stay on Boot 4.1 (newer, but contradicts the spec and much less interview material and docs exist for it).
+- **Consequences:** Upgrading to Boot 4 later is a separate, deliberate task.
+
+## ADR-002 Short codes: SecureRandom Base62, 7 chars, DB unique constraint + bounded retry
+- **Context:** Codes must be unique and should not be enumerable.
+- **Decision:** Uniform random value in [0, 62^7) from `SecureRandom`, Base62-encoded and zero-padded. `UNIQUE (short_code)` is the only uniqueness guarantee. Each insert attempt runs in its own transaction; on a `uq_links_short_code` violation a new candidate is tried, up to 5 attempts, then 503. Custom aliases go through the same constraint and fail fast with 409.
+- **Math:** N = 62^7 ≈ 3.52×10^12. With n existing codes, P(one candidate collides) = n/N. At 10 M links that is 2.8×10^-6 per attempt; the probability that all 5 attempts collide is (n/N)^5 ≈ 2×10^-28. By the birthday bound, the first collision is expected after about √(πN/2) ≈ 2.35 M codes, which is why the retry path must exist and is tested.
+- **Alternatives:** DB sequence + Base62 (no collisions, but sequential codes are guessable and leak volume); hash of URL (same URL → same code across users, and collisions still possible); check-then-insert (races under concurrency).
+- **Consequences:** Deterministic tests use a scripted generator bean to force collisions.
+
+## ADR-003 Redirect semantics: 302 + `Cache-Control: no-store`; 404 / 410 / 400
+- **Decision:** Active → 302. Disabled or expired → 410 Gone. Unknown or deleted → 404. Malformed code → 400 (rejected before touching Redis or the DB).
+- **Alternatives:** 301 is cached permanently by browsers/proxies, so edits, disables and analytics would silently stop working for returning visitors.
+- **Consequences:** Every visit reaches the server (needed for analytics and for disable to take effect).
+
+## ADR-004 Redis cache-aside with versioned compare-and-set writes
+- **Context:** Plain "delete key on update" has a race: a reader loads ACTIVE from the DB, the owner disables, the cache is deleted, then the slow reader writes its stale ACTIVE copy back, and the disabled link redirects until the TTL expires.
+- **Decision:** Key `link:v1:{code}`, a hash `{ver, data}`. All writes go through a Lua script that refuses to overwrite a higher `ver` with a lower one. `ver` is the JPA `@Version` of the row. After an edit, disable or delete commits (`@TransactionalEventListener(AFTER_COMMIT)`), the new state (a tombstone for disabled/deleted) is written instead of deleting the key. TTL = min(1 h, time until `expires_at`). Expiry is re-checked on every hit. Redis calls have a 200 ms timeout; on error the request falls back to PostgreSQL and does not try to repopulate. A failed post-commit write is queued in memory and retried every 2 s.
+- **Alternatives:** Delete-on-write (the race above); write-through inside the transaction (cache could get a value that is later rolled back); no cache.
+- **Consequences:** Residual risk: if the app crashes while Redis is unreachable during an update, a stale entry can live until its TTL (≤ 1 h). Documented in known limitations.
+
+## ADR-005 Click capture: non-blocking in-memory queue → batched outbox insert
+- **Context:** The spec requires the redirect response not to depend on analytics. A synchronous outbox INSERT per redirect adds a DB write to the hot path and would fail redirects that were served from Redis while PostgreSQL is down.
+- **Decision:** The request thread builds a `ClickEvent` and calls `offer()` on a bounded `ArrayBlockingQueue` (10 000). A single writer thread batch-inserts up to 500 events into `outbox_events`. If the queue is full, the event is dropped and counted (`redirectx_clicks_dropped_total`) instead of slowing the redirect.
+- **Alternatives:** Synchronous outbox insert in the redirect (no loss window, +1 DB write per redirect; worth benchmarking in Phase 2); publish straight to Kafka from the request (dual-write problem, and Kafka latency in the hot path).
+- **Consequences:** At-most-once from the request into the outbox: events still in memory are lost if the JVM crashes (graceful shutdown drains them). From the outbox onward, delivery is at-least-once.
+
+## ADR-006 Transactional outbox + poller, at-least-once delivery, idempotent consumer
+- **Decision:** `OutboxPublisher` polls every second with `SELECT … FOR UPDATE SKIP LOCKED`, sends each row and marks it `published_at` only after the transport confirms (Kafka `acks=all`, idempotent producer, `send().get()`). On failure: `attempts+1`, exponential backoff (2 s … 5 min), and the batch stops so a dead broker does not cost one timeout per row. Rows reaching 10 attempts stay as "dead" rows (gauge `redirectx_outbox_dead`). The consumer side (`ClickAggregator`) inserts the raw click with `ON CONFLICT (event_id) DO NOTHING` and applies aggregate upserts only when that insert succeeded, all in one transaction.
+- **Alternatives:** CDC/Debezium (more infrastructure than the MVP needs); Kafka transactions / "exactly-once" (does not cover the DB side effects).
+- **Consequences:** Duplicates are expected and harmless. Ordering is per partition (key = link id) but aggregates are commutative counters, so order does not matter.
+
+## ADR-007 Kafka optional, with a local transport adapter
+- **Context:** Must run on an 8 GB laptop; Kafka costs ~600 MB.
+- **Decision:** `ClickEventTransport` interface. `local` (default) hands the outbox payload straight to the same `ClickAggregator`; `kafka` publishes to `redirectx.click-events.v1` and a `@KafkaListener` consumes. Retry: 3 exponential retries, then `DeadLetterPublishingRecoverer` → `redirectx.click-events.v1.DLT`. `InvalidEventException` (bad JSON / unknown schema) and FK violations skip retries.
+- **Consequences:** The outbox and idempotency logic is identical in both modes; only the hop changes.
+
+## ADR-008 Auth: stateless JWT (HS256) via Spring Security resource server
+- **Decision:** BCrypt password hashes; HS256 tokens issued with Nimbus (already a Spring Security dependency, so no extra JWT library). Subject = user id; every link query filters by the id from the token. Another user's link returns 404 rather than 403, so ids cannot be probed. CSRF off because the credential is a header, not a cookie. Login compares against a dummy hash for unknown emails, to reduce timing-based user enumeration.
+- **Consequences:** No refresh tokens or revocation in the MVP; token TTL is 2 h. The token is kept in `localStorage` (XSS exposure; an httpOnly cookie + CSRF is the Phase 2 option).
+
+## ADR-009 Soft delete; expiry derived at read time
+- **Decision:** `DELETE` sets `status = DELETED`; the row and code stay, so a code is never reissued (a reissued code would send old shared links to a new owner's destination). `EXPIRED` is not stored; it is computed from `expires_at`.
+- **Consequences:** No expiry cleanup job is needed for correctness; one for raw click retention is Phase 2.
+
+## ADR-010 Privacy: no raw IPs or user agents stored
+- **Decision:** Visitor key = first 128 bits of HMAC-SHA256(secret, `UTC date | IP | User-Agent`). The date rotates the key daily, so visitors cannot be tracked across days. Only the referrer *domain* and a coarse device class are stored. No geolocation.
+- **Consequences:** "Unique visitors" is a per-day estimate; the range total is a sum of daily uniques (labelled as such in the UI).

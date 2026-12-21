@@ -31,3 +31,9 @@ build/
 
 ### VS Code ###
 .vscode/
+
+### Local env / frontend ###
+.env
+node_modules/
+frontend/dist/
+dump.rdb

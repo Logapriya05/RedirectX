@@ -1,37 +1,110 @@
 # RedirectX
 
-A production-oriented URL shortening platform built with Java and Spring Boot.
+A URL shortener and link-management dashboard built to demonstrate backend correctness:
+collision-safe short codes, owner-scoped security, Redis cache-aside redirects that degrade
+gracefully, and click analytics delivered through a transactional outbox to an idempotent
+consumer, so analytics never slows down or breaks a redirect.
 
-## Status
+> Status: **MVP (work packages 1–3) implemented and tested locally.** Not production-ready.
+> See [docs/known-limitations.md](docs/known-limitations.md) and the status table in [DAILY_LOG.md](DAILY_LOG.md).
 
-🚧 Currently in development.
+![Links page](docs/screenshots/links.png)
+![Analytics page](docs/screenshots/analytics.png)
 
-## Planned Tech Stack
+## Architecture (short)
 
-- Java 21
-- Spring Boot
-- PostgreSQL
-- Redis
-- Docker
-- JWT Authentication
-- Maven
+```
+React dashboard ──> /api/v1/** (JWT) ──> LinkService ──> PostgreSQL (links)        [source of truth]
+                                              └── after commit ──> Redis (versioned cache entry)
 
-## Planned Features
+Browser ──> GET /r/{code} ──> Redis ──miss/error──> PostgreSQL ──> 302 / 404 / 410
+                  └── non-blocking enqueue ──> writer thread ──> outbox_events
+                                                                     │ OutboxPublisher (poll, SKIP LOCKED)
+                                                 ANALYTICS_TRANSPORT=kafka ──> Kafka ──> consumer ─┐
+                                                 ANALYTICS_TRANSPORT=local ──────────────────────> ClickAggregator
+                                                                     (dedup by event_id, upsert daily/hourly/referrer stats)
+Dashboard ──> /api/v1/links/{id}/analytics/** ──> pre-aggregated tables only
+```
 
-- User registration and authentication
-- JWT-based authorization
-- URL shortening with custom aliases
-- URL expiration
-- High-performance redirects
-- Redis caching
-- Rate limiting
-- Click analytics
-- Concurrency-safe click counting
+Details: [docs/architecture.md](docs/architecture.md) · decisions: [DECISIONS.md](DECISIONS.md) ·
+API: [docs/api-examples.md](docs/api-examples.md)
 
-## Development Roadmap
+## Stack
 
-Currently working on Phase 1: Foundation and Project Bootstrap.
+Java 21 · Spring Boot 3.5 (Web, Security + OAuth2 resource server for JWT, Data JPA, Data Redis,
+Actuator, Kafka) · PostgreSQL 16 + Flyway · Redis 7 · Apache Kafka 3.9 (optional) ·
+React 19 + TypeScript + Vite (no UI/chart libraries) · Maven · GitHub Actions.
 
----
+## Prerequisites
 
-Built as a backend engineering project focused on scalability, security, reliability, and production-oriented system design.
+- JDK 21, Node 22+, Docker Desktop (WSL2 on Windows).
+- RAM: Postgres + Redis need ~150 MB. Kafka adds ~600 MB; it is optional.
+
+## Run locally
+
+```bash
+# 1. Dependencies (from the repo root)
+docker compose up -d                       # postgres + redis
+# docker compose --profile kafka up -d     # optional: also Kafka
+
+# 2. Config: copy the template and fill in two long random secrets
+cp .env.example .env                       # Windows PowerShell: Copy-Item .env.example .env
+
+# 3. Backend on :8080 (Flyway creates the schema on first start)
+#    macOS/Linux:
+set -a; source .env; set +a; ./mvnw spring-boot:run
+#    Windows PowerShell: set the variables from .env, then  .\mvnw.cmd spring-boot:run
+
+# 4. Frontend on :5173 (proxies /api to :8080)
+cd frontend && npm install && npm run dev
+```
+
+Open http://localhost:5173, register, create a link, open its `/r/{code}` URL, then view Analytics.
+
+To use Kafka instead of the in-process worker, set `ANALYTICS_TRANSPORT=kafka` and start the
+`kafka` compose profile. Topics `redirectx.click-events.v1` (3 partitions) and `.DLT` are created
+on startup.
+
+Stop: `Ctrl+C` the backend and frontend, then `docker compose --profile kafka down`
+(add `-v` to also delete the database volume).
+
+## Tests
+
+```bash
+./mvnw test      # unit tests only, no services needed
+./mvnw verify    # unit + integration tests; needs Postgres (database redirectx_test) and Redis on localhost
+```
+
+Create the test database once: `docker compose exec postgres createdb -U postgres redirectx_test`.
+CI runs `./mvnw verify` with Postgres and Redis service containers, and builds the frontend.
+
+## Configuration
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `DB_URL` / `DB_USERNAME` / `DB_PASSWORD` | `jdbc:postgresql://localhost:5432/redirectx`, `postgres`, `postgres` | PostgreSQL |
+| `REDIS_HOST` / `REDIS_PORT` / `REDIS_TIMEOUT` | `localhost`, `6379`, `200ms` | Redis; the timeout bounds every redirect-path cache call |
+| `JWT_SECRET` | *(empty → random per start, with a warning)* | HS256 key, ≥ 32 bytes |
+| `JWT_TTL` | `PT2H` | Access-token lifetime |
+| `VISITOR_HASH_SECRET` | *(empty → random per start)* | HMAC key for privacy-preserving visitor keys |
+| `ANALYTICS_TRANSPORT` | `local` | `local` (no broker) or `kafka` |
+| `KAFKA_BOOTSTRAP_SERVERS` | `localhost:9092` | Kafka |
+| `CACHE_MAX_TTL` | `PT1H` | Upper bound on a cache entry's life |
+| `APP_PUBLIC_BASE_URL` | `http://localhost:8080` | Used to build short URLs and block redirect loops |
+| `APP_CORS_ORIGINS` | `http://localhost:5173` | Allowed browser origins |
+| `LOG_FORMAT` | *(plain)* | `ecs` or `logstash` for structured JSON logs |
+
+## Observability
+
+`/actuator/health` (with liveness/readiness), `/actuator/prometheus`. Custom metrics:
+`redirectx_redirect_seconds{outcome}`, `redirectx_cache_requests_total{result=hit|miss|error}`,
+`redirectx_cache_pending_invalidations`, `redirectx_clicks_captured_total`, `redirectx_clicks_dropped_total`,
+`redirectx_clicks_capture_queue`, `redirectx_outbox_backlog`, `redirectx_outbox_oldest_pending_age_seconds`,
+`redirectx_outbox_dead`, `redirectx_outbox_publish_failures_total`, `redirectx_analytics_events_total{result=applied|duplicate}`,
+`redirectx_shortcode_collisions_total`. Kafka consumer lag: `kafka-consumer-groups.sh --describe --group redirectx-analytics`.
+
+## Limitations
+
+Rate limits, quotas, abuse reporting/moderation, admin role, click-data retention job,
+Testcontainers, load tests and deployment are **not implemented yet** (Phase 2).
+Full list: [docs/known-limitations.md](docs/known-limitations.md).
