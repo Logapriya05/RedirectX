@@ -33,3 +33,16 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
       - run: npm run build
+
+  docker-image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Same image Render builds from render.yaml; catches Dockerfile breakage before a deploy
+      - name: Build production image
+        run: docker build -t redirectx:ci .
+      - name: Image contains the dashboard
+        run: |
+          id=$(docker create redirectx:ci)
+          docker cp "$id:/app/app.jar" app.jar && docker rm "$id"
+          unzip -l app.jar | grep -q 'BOOT-INF/classes/static/index.html'

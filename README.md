@@ -101,6 +101,10 @@ CI runs the same `./mvnw verify` and builds the frontend.
 | `QUOTA_MAX_LINKS` | `1000` | Non-deleted links per user |
 | `CLICK_RAW_RETENTION` | `P90D` | Raw click rows and visitor keys older than this are deleted daily (aggregates kept) |
 
+## Deploy (free tier)
+
+Render (app + Key Value) plus Neon (PostgreSQL), $0. The step-by-step guide and the measured startup and memory on a 512 MB / 0.1 CPU limit are in [docs/deployment.md](docs/deployment.md).
+
 ## Abuse handling and admins
 
 - Anyone can report a link: `POST /api/v1/abuse-reports` with `{"shortCode","reason","details"}` (reasons: PHISHING, MALWARE, SPAM, ILLEGAL, OTHER).
