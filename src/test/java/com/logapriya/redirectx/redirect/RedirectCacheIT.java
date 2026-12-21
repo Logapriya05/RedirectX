@@ -121,7 +121,7 @@ class RedirectCacheIT extends IntegrationTestBase {
         var factory = new LettuceConnectionFactory(cfg, LettuceClientConfiguration.builder()
                 .commandTimeout(Duration.ofMillis(200)).build());
         factory.afterPropertiesSet();
-        var deadCache = new LinkCache(new StringRedisTemplate(factory), mapper, props, new SimpleMeterRegistry());
+        var deadCache = new LinkCache(new StringRedisTemplate(factory), mapper, props, new SimpleMeterRegistry(), Clock.systemUTC());
         var service = new RedirectService(deadCache, links, Clock.systemUTC());
 
         long start = System.nanoTime();
@@ -130,6 +130,16 @@ class RedirectCacheIT extends IntegrationTestBase {
         assertThat(res.result()).isEqualTo(RedirectService.Result.REDIRECT);
         assertThat(res.link().destination()).isEqualTo("https://a.example");
         assertThat(ms).isLessThan(2000);
+
+        // After 5 consecutive failures the circuit opens: redirects stop waiting on Redis at all
+        for (int i = 0; i < 4; i++) service.resolve("down1");
+        assertThat(deadCache.circuitState()).isEqualTo(CircuitBreaker.State.OPEN);
+        start = System.nanoTime();
+        for (int i = 0; i < 20; i++) {
+            assertThat(service.resolve("down1").result()).isEqualTo(RedirectService.Result.REDIRECT);
+        }
+        long avgMs = (System.nanoTime() - start) / 1_000_000 / 20;
+        assertThat(avgMs).as("average redirect with open circuit, ms").isLessThan(50);
 
         // A failed invalidation is queued and retried, not lost
         deadCache.publishState("down1", new CachedLink(1, "https://a.example", LinkStatus.DISABLED, null, 5));

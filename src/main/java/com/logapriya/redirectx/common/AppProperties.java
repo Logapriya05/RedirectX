@@ -22,7 +22,7 @@ public record AppProperties(
 
     public record Shortcode(int length, int maxAttempts) {}
 
-    public record Cache(Duration maxTtl) {}
+    public record Cache(Duration maxTtl, int breakerFailureThreshold, Duration breakerOpenFor) {}
 
     public record Analytics(String transport, String topic, int captureQueueCapacity, String visitorHashSecret,
                             Duration rawRetention) {}
