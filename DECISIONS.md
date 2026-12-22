@@ -112,3 +112,15 @@ Format: context → decision → alternatives → consequences.
 - Hosted Grafana Cloud: needs an account and would send data off the machine.
 
 **Consequences.** A redirect trace shows each Redis command and SQL query with its duration (see docs/observability.md). The redirect and the asynchronous analytics are separate traces, because the outbox doesn't carry trace context yet.
+
+## ADR-016 Cache-miss coalescing, DB socket timeout, operator tools for the outbox
+- **Context:** The completion checklist asked for stampede control, a DB-outage test, Kafka lag/DLQ metrics and a way to recover stuck outbox rows. Writing `DatabaseOutageIT` showed a real defect: with PostgreSQL paused (a partition, not a clean shutdown) a query on an existing pooled connection had no socket timeout and could wait forever, so redirect threads would hang instead of returning 503.
+- **Decision:**
+  - **Single-flight per short code, in-process** (`RedirectService.loadOnce`, a `ConcurrentHashMap<String, CompletableFuture>`). The first miss queries PostgreSQL; concurrent misses on the same code wait for that result. A failed load fails all its waiters and is not remembered, so the next request retries.
+  - **pgjdbc `socketTimeout`** = `DB_SOCKET_TIMEOUT_SECONDS` (default 30 s; 3 s in tests) and Hikari `validation-timeout` 2 s. With the 3 s connection timeout a miss during a DB partition now fails in ~4 s.
+  - **Outbox operator endpoints** under `/api/v1/admin/outbox` (status, requeue dead rows), audited, instead of asking operators to run SQL. Retry delays get ±20% jitter.
+  - **Kafka metrics:** `redirectx.kafka.retries` (retry listener) and `redirectx.kafka.dead_lettered{exception}` (wrapping the DLT recoverer); consumer lag comes from the Kafka client metrics Spring Boot already binds.
+  - **OpenAPI** via springdoc (spec at `/v3/api-docs`, Swagger UI at `/swagger-ui.html`; both off in `prod`). A copy is committed as `docs/openapi.json`.
+  - **`X-Request-Id`** on every response and in every log line (`RequestIdFilter`, MDC).
+- **Alternatives:** A Redis lock for cross-instance coalescing adds a round trip to every miss and a failure mode while Redis is the thing that's sick; with one to a few instances, in-process coalescing caps the load at one query per code per instance. Negative caching of unknown codes was left out: the per-IP rate limit already bounds it, and it would need its own invalidation on create. A DLQ replay endpoint was not built: replay is rare and deliberate, and the Kafka console tools in `docs/runbook.md` show exactly what is sent.
+- **Consequences:** One new dependency (springdoc). Queries longer than the socket timeout now fail; none of the app's queries come close (the retention purge deletes in batches). Waiters of a slow load are held for up to that load's timeout.
