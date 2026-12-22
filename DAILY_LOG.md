@@ -2,6 +2,26 @@
 
 
 
+## 2026-12-22 — Completion checklist: audit and gap fixes
+
+Checked RedirectX against the implementation checklist (211 items). Item-by-item evidence: docs/completion-matrix.md.
+
+**Gaps closed:**
+- OpenAPI spec + Swagger UI (springdoc; off in `prod`); copy in docs/openapi.json.
+- `X-Request-Id` on every response and in every log line, with the trace id.
+- Concurrent cache misses on one code share one DB query (ADR-016).
+- PostgreSQL outage test. **It found a real defect:** with the DB partitioned, a query on a pooled connection could wait forever. Added a JDBC socket timeout; an uncached redirect now fails with 503 in ~4 s, cached ones keep working, recovery needs no restart.
+- Out-of-order / late event test; capture-queue backpressure test; referrer length guard; retry jitter.
+- Kafka retry and DLT counters; consumer lag gauge; 5 new dashboard panels (outbox dead rows, Kafka lag, retries/DLT, DB query time, pool), 18 in total.
+- Admin outbox status and "requeue dead rows" endpoint (audited).
+- Compose health checks for Redis and Kafka.
+- UI: public "Report an abusive link" form; analytics shows when it was updated and how many clicks are still processing.
+- docs/runbook.md (Redis outage, Kafka outage, outbox backlog, DLQ replay, DB outage); failure matrix with detection, impact, recovery and test; redirect sequence, event flow and ER diagrams.
+
+**Verification:** fresh clone of the branch: `./mvnw -B verify` 84 tests, 0 failures (41 unit, 43 integration), plus `npm ci && npm run build`. The first clean run had 1 failure from test order (a click captured during the DB-outage test landed in the next test's tables); fixed in the tests and re-run green. Smoke test 13/13 against the jar. Every dashboard metric name checked against `/actuator/prometheus`.
+
+**Not run here:** the DLQ replay console commands (documented, not executed end to end). Grafana still not rendered (image not pullable).
+
 ## 2026-12-22 — Phase 2: OpenTelemetry traces + Prometheus/Grafana dashboard
 
 **Built:**
