@@ -1,6 +1,32 @@
 # Daily log
 
 
+
+## 2026-12-22 — Phase 2: OpenTelemetry traces + Prometheus/Grafana dashboard
+
+**Built:**
+- Micrometer → OpenTelemetry → OTLP tracing for HTTP, Redis, JDBC and Kafka, off by default (ADR-015).
+- Compose profile `observability` (Prometheus, Jaeger, Grafana).
+- A 13-panel RedirectX dashboard, provisioned automatically.
+- Redirect latency histogram.
+- docs/observability.md.
+
+**Run here:**
+- Prometheus 3.4.1 and Jaeger 2.6.0 (official release binaries; Docker Hub was rate-limited) against the app with `TRACING_ENABLED=true`.
+- Traffic: 20 links, 60 s of load, 40 s with Redis shut down, then 40 s more.
+- **Every dashboard query returned data from Prometheus** over that window:
+  - redirect rate up to ~2,370/s, mostly 429s from the per-IP limit;
+  - in-app p95 3–6 ms normally and ~0.22 s at the moment Redis went down;
+  - cache `skipped` up to ~54/s while the circuit was open;
+  - circuit gauge 0 → 1 → 0;
+  - outbox backlog peak 23, back to 0.
+- Jaeger showed a cold redirect as one trace: EVALSHA (rate limit), HGET (miss), SQL query, EVALSHA + EVAL (cache populate), 7.98 ms in total. Screenshot: docs/images/jaeger-redirect-trace.png.
+- Smoke test 13/13 with tracing on.
+
+**Not run here:** Grafana itself (image not pullable), so the panels were not rendered visually.
+
+**Tests:** new `TracingIT` (2): a cold redirect is one trace with Redis and SQL child spans, no stray background query spans, and no actuator spans. `./mvnw verify`: 72 tests, 0 failures (35 unit, 37 integration).
+
 ## 2026-12-22 — Fix: rate limiter bypassed the Redis circuit breaker
 
 **Bug (reported while writing the interview guide, confirmed here):** `RateLimiter` called Redis on every redirect without the circuit breaker. Measured on main (417ad10) with the default `RATE_LIMIT_REDIRECT=600` and Redis shut down: 5 redirects at ~0.42 s, then **~0.21 s for every request after that**. The breaker opened, but only the cache lookup used it. The PR 6 measurement used `RATE_LIMIT_REDIRECT=0`, which hid this. Its "~10 ms" figure was wrong for default settings.
@@ -45,6 +71,7 @@
 | P2 rate limits, quota, abuse reports + moderation, audit, retention | Verified | `AbuseProtectionIT` (7), `RateLimiterTest` (2); browser check of moderation page; smoke test 13/13 |
 | P2 Redis circuit breaker (shared by cache + rate limiter) | Verified | ADR-013; corrected 2026-12-22 |
 | P2 Free-tier deployment | Verified | Live at https://redirectx-shu1.onrender.com |
+| P2 OpenTelemetry traces, Prometheus/Grafana dashboard | Verified (Grafana not rendered here) | docs/observability.md, ADR-015 |
 
 ## 2026-12-21 — Phase 2: Testcontainers integration and failure tests
 

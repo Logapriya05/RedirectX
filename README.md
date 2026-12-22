@@ -117,8 +117,10 @@ Render (app + Key Value) plus Neon (PostgreSQL), $0. The step-by-step guide and 
 
 ## Observability
 
+**Local dashboard and traces:** `docker compose --profile observability up -d`, then run the app with `TRACING_ENABLED=true`. This gives Grafana (the RedirectX dashboard) on :3000, Jaeger traces on :16686 and Prometheus on :9090. The guide and an example trace are in [docs/observability.md](docs/observability.md).
+
 `/actuator/health` (with liveness/readiness), `/actuator/prometheus`. Custom metrics:
-`redirectx_redirect_seconds{outcome}`, `redirectx_cache_requests_total{result=hit|miss|error}`,
+`redirectx_redirect_seconds{outcome}` (histogram), `redirectx_cache_requests_total{result=hit|miss|error|skipped}`, `redirectx_cache_circuit_open`,
 `redirectx_cache_pending_invalidations`, `redirectx_clicks_captured_total`, `redirectx_clicks_dropped_total`,
 `redirectx_clicks_capture_queue`, `redirectx_outbox_backlog`, `redirectx_outbox_oldest_pending_age_seconds`,
 `redirectx_outbox_dead`, `redirectx_outbox_publish_failures_total`, `redirectx_analytics_events_total{result=applied|duplicate}`,

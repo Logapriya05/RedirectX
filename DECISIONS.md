@@ -94,3 +94,21 @@ Format: context → decision → alternatives → consequences.
 **Alternatives.** A small VPS (always on, costs money), or a separate static host for the frontend (two URLs plus CORS for no gain here).
 
 **Consequence.** It costs $0, but there's a ~2.5 min cold start after 15 minutes idle (measured locally at the same limits). Redis data is lost on restart, which is acceptable for a cache.
+
+## ADR-015 Tracing with Micrometer + OpenTelemetry, local Prometheus/Grafana/Jaeger
+
+**Context.** Phase 2 asks for OpenTelemetry traces and Prometheus/Grafana dashboards. Metrics already existed. The open question was where a slow redirect spends its time: rate limiting, the Redis lookup, or PostgreSQL.
+
+**Decision.**
+- Use Spring Boot's Micrometer Observation API with the OpenTelemetry bridge, exporting over OTLP. Spans come from HTTP (Boot), Redis (Lettuce `MicrometerTracing`, which Boot 3.5 does not wire by default), JDBC (`datasource-micrometer` 1.5.1, built for Boot 3.5) and Kafka (Spring Kafka observation).
+- Tracing is **off by default** (`TRACING_ENABLED`). The free deployment has no collector, and the JDBC proxy and Redis span hook add per-call work.
+- Noise is filtered: security filter spans, `@Scheduled` spans, `/actuator/**`, and JDBC queries outside a span.
+- Locally, a Compose profile runs Prometheus, Jaeger (all-in-one, in memory) and Grafana, with a provisioned dashboard generated from `observability/generate-dashboard.py`.
+- Redirect latency uses a histogram (`percentiles-histogram`), so p95/p99 can be aggregated in PromQL instead of precomputed per instance.
+
+**Alternatives.**
+- OpenTelemetry Java agent: no code, but it instruments much more and is harder to explain.
+- Grafana Tempo instead of Jaeger: heavier to run on an 8 GB laptop.
+- Hosted Grafana Cloud: needs an account and would send data off the machine.
+
+**Consequences.** A redirect trace shows each Redis command and SQL query with its duration (see docs/observability.md). The redirect and the asynchronous analytics are separate traces, because the outbox doesn't carry trace context yet.
