@@ -118,6 +118,26 @@ class AnalyticsPipelineIT extends IntegrationTestBase {
     }
 
     @Test
+    void outOfOrderAndLateEventsLandInTheBucketOfWhenTheClickHappened() throws Exception {
+        String t = registerAndGetToken("a@x.com");
+        long id = createLink(t, "{\"destinationUrl\":\"https://a.example\"}").get("id").asLong();
+        Instant day1 = Instant.parse("2026-12-20T23:59:00Z"), day2 = Instant.parse("2026-12-21T00:01:00Z");
+        var early = new ClickEvent(1, UUID.randomUUID(), id, day1, "t.co", "desktop", "v1");
+        var later = new ClickEvent(1, UUID.randomUUID(), id, day2, "t.co", "desktop", "v1");
+        var lateArrival = new ClickEvent(1, UUID.randomUUID(), id, day1.minusSeconds(3600), null, "mobile", "v2");
+
+        // Delivered newest first, the oldest one in a later batch (e.g. after a Kafka retry)
+        aggregator.applyBatch(java.util.List.of(later, early));
+        aggregator.apply(lateArrival);
+
+        var byDay = jdbc.queryForList("SELECT stat_date::text AS d, total_clicks, unique_visitors FROM link_daily_stats WHERE link_id = ? ORDER BY stat_date", id);
+        assertThat(byDay).hasSize(2);
+        assertThat(byDay.get(0)).containsEntry("d", "2026-12-20").containsEntry("total_clicks", 2L).containsEntry("unique_visitors", 2L);
+        assertThat(byDay.get(1)).containsEntry("d", "2026-12-21").containsEntry("total_clicks", 1L).containsEntry("unique_visitors", 1L);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM link_hourly_stats WHERE link_id = ?", Long.class, id)).isEqualTo(3);
+    }
+
+    @Test
     void oneBadEventDoesNotBlockTheRestOfTheBatch() throws Exception {
         String t = registerAndGetToken("a@x.com");
         long id = createLink(t, "{\"destinationUrl\":\"https://a.example\"}").get("id").asLong();

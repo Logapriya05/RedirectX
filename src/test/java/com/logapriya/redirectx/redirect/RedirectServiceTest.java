@@ -13,6 +13,10 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.Test;
 
@@ -82,5 +86,43 @@ class RedirectServiceTest {
         assertThat(service.resolve("abc").result()).isEqualTo(Result.REDIRECT);
         verify(cache).populate(anyString(), any());
         assertThat(service.resolve("nope").result()).isEqualTo(Result.NOT_FOUND);
+    }
+
+    @Test
+    void concurrentMissesOnOneCodeShareASingleDatabaseLoad() throws Exception {
+        when(cache.get(anyString())).thenReturn(new Lookup(Outcome.MISS, null));
+        var entity = activeEntity();
+        var dbCalls = new AtomicInteger();
+        var release = new CountDownLatch(1);
+        when(repo.findByShortCode("viral01")).thenAnswer(inv -> {
+            dbCalls.incrementAndGet();
+            release.await(5, TimeUnit.SECONDS); // hold the first load open while the others arrive
+            return Optional.of(entity);
+        });
+        int callers = 20;
+        var pool = Executors.newFixedThreadPool(callers);
+        var started = new CountDownLatch(callers);
+        var results = new java.util.ArrayList<java.util.concurrent.Future<Result>>();
+        for (int i = 0; i < callers; i++) {
+            results.add(pool.submit(() -> { started.countDown(); return service.resolve("viral01").result(); }));
+        }
+        started.await(5, TimeUnit.SECONDS);
+        Thread.sleep(200);
+        release.countDown();
+        for (var f : results) assertThat(f.get(5, TimeUnit.SECONDS)).isEqualTo(Result.REDIRECT);
+        pool.shutdown();
+        assertThat(dbCalls.get()).isEqualTo(1);
+    }
+
+    @Test
+    void aFailedSharedLoadIsNotCachedSoTheNextRequestRetries() {
+        when(cache.get(anyString())).thenReturn(new Lookup(Outcome.MISS, null));
+        var entity = activeEntity();
+        when(repo.findByShortCode("abc1234"))
+                .thenThrow(new org.springframework.dao.DataAccessResourceFailureException("db down"))
+                .thenReturn(Optional.of(entity));
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.resolve("abc1234"))
+                .isInstanceOf(org.springframework.dao.DataAccessResourceFailureException.class);
+        assertThat(service.resolve("abc1234").result()).isEqualTo(Result.REDIRECT);
     }
 }
