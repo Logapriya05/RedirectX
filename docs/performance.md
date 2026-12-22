@@ -43,7 +43,7 @@ Latencies include queueing on a CPU-saturated host (50 concurrent VUs and the lo
 1. **Analytics processing is the bottleneck, not redirects.** The local transport aggregated about **1,000 events/s** (measured as outbox drain rate: 30,000 rows in 30 s, one PostgreSQL backend at ~82 % CPU). During the warm run, redirects produced ~4,770 clicks/s, so the outbox grew to ~250,000 pending rows and took several minutes to drain afterwards. As designed, redirects were unaffected and **no clicks were dropped** (`redirectx_clicks_dropped_total` = 0): the backlog is durable in PostgreSQL.
    Fixed: see "After the analytics fix" below.
 2. **A first measurement was wrong and was discarded.** The first cold run used k6's `__ITER`, which is per-VU, so VUs repeated each other's codes and only 2,256 of 10,000 requests were misses. The script now uses `exec.scenario.iterationInTest`. Another cold run that overlapped with a draining outbox backlog measured p95 74 ms; the table uses the run with an idle backlog.
-3. **Redis outage** (from the functional test, not k6): each redirect waits out the 200 ms Redis timeout before falling back, ~0.21 s per request. A circuit breaker would remove that.
+3. **Redis outage** (from the functional test, not k6): each redirect used to wait out the 200 ms Redis timeout before falling back, ~0.21 s per request. The shared circuit breaker (ADR-013) now skips Redis after a few failures, ~7–11 ms per redirect.
 
 ## After the analytics fix
 

@@ -62,7 +62,7 @@ Hibernate runs with `ddl-auto=validate`; Flyway owns the schema.
 - Link creation: one transaction **per attempt** (a failed INSERT poisons a JPA transaction).
 - Link mutation: one transaction; cache write strictly after commit.
 - Outbox publishing: one transaction per batch (row locks held while sending).
-- Aggregation: one transaction per event (dedup + all counters atomically).
+- Aggregation: one batch at a time, under a JDBC savepoint on the caller's connection (dedup + all counters atomically). A failed batch rolls back to the savepoint and is retried event by event.
 
 ## Failure modes
 

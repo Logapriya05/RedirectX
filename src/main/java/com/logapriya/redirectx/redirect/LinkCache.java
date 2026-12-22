@@ -1,6 +1,5 @@
 package com.logapriya.redirectx.redirect;
 
-import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -17,6 +16,7 @@ import org.springframework.stereotype.Component;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.logapriya.redirectx.common.AppProperties;
+import com.logapriya.redirectx.common.CircuitBreaker;
 import com.logapriya.redirectx.link.LinkStatus;
 
 import io.micrometer.core.instrument.Counter;
@@ -61,7 +61,7 @@ public class LinkCache {
     private final Map<String, CachedLink> pendingWrites = new ConcurrentHashMap<>();
 
     public LinkCache(StringRedisTemplate redis, ObjectMapper mapper, AppProperties props, MeterRegistry metrics,
-                     Clock clock) {
+                     CircuitBreaker breaker) {
         this.redis = redis;
         this.mapper = mapper;
         this.maxTtl = props.cache().maxTtl();
@@ -69,8 +69,7 @@ public class LinkCache {
         this.misses = metrics.counter("redirectx.cache.requests", "result", "miss");
         this.errors = metrics.counter("redirectx.cache.requests", "result", "error");
         this.skipped = metrics.counter("redirectx.cache.requests", "result", "skipped");
-        this.breaker = new CircuitBreaker(props.cache().breakerFailureThreshold(), props.cache().breakerOpenFor(), clock);
-        metrics.gauge("redirectx.cache.circuit_open", breaker, b -> b.state() == CircuitBreaker.State.CLOSED ? 0 : 1);
+        this.breaker = breaker; // shared with RateLimiter
         metrics.gaugeMapSize("redirectx.cache.pending_invalidations", List.of(), pendingWrites);
     }
 
