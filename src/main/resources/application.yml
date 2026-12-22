@@ -70,6 +70,7 @@ management:
     distribution:
       percentiles-histogram:
         http.server.requests: true
+        redirectx.redirect: true
   # Distributed tracing (ADR-015). Off by default: the free deployment has nowhere to send spans.
   # Local: docker compose --profile observability up -d, then run with TRACING_ENABLED=true.
   tracing:

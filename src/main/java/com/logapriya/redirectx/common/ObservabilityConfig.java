@@ -6,6 +6,8 @@ import org.springframework.boot.autoconfigure.data.redis.ClientResourcesBuilderC
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+import org.springframework.http.server.observation.ServerRequestObservationContext;
+
 import io.lettuce.core.tracing.MicrometerTracing;
 import io.micrometer.observation.ObservationPredicate;
 import io.micrometer.observation.ObservationRegistry;
@@ -32,6 +34,13 @@ public class ObservabilityConfig {
             Tracer t = tracer.getIfAvailable();
             return t != null && t.currentSpan() != null;
         };
+    }
+
+    /** Prometheus scrapes and health probes every few seconds would drown out real requests. */
+    @Bean
+    ObservationPredicate noActuatorRequests() {
+        return (name, context) -> !(context instanceof ServerRequestObservationContext server
+                && server.getCarrier().getRequestURI().startsWith("/actuator"));
     }
 
     /**

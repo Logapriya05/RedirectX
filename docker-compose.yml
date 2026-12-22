@@ -1,6 +1,8 @@
 # Dependencies only; run the app with ./mvnw spring-boot:run (lighter on an 8 GB laptop).
 #   docker compose up -d                    -> postgres + redis (default, ~150 MB RAM)
 #   docker compose --profile kafka up -d    -> also Kafka (KRaft, single node, ~600 MB RAM)
+#   docker compose --profile observability up -d -> Prometheus :9090, Grafana :3000, Jaeger :16686 (~400 MB RAM)
+#       then run the app with TRACING_ENABLED=true (see docs/observability.md)
 services:
   postgres:
     image: postgres:16-alpine
@@ -36,6 +38,32 @@ services:
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
       KAFKA_HEAP_OPTS: "-Xmx512m -Xms256m"
+
+  prometheus:
+    profiles: ["observability"]
+    image: prom/prometheus:v3.4.1
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=2d"]
+    volumes: ["./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
+    extra_hosts: ["host.docker.internal:host-gateway"]   # reach the app on the host (Linux; Docker Desktop has it built in)
+    ports: ["9090:9090"]
+
+  jaeger:
+    profiles: ["observability"]
+    image: jaegertracing/jaeger:2.6.0     # all-in-one, in-memory; receives OTLP on 4317 (gRPC) / 4318 (HTTP)
+    ports: ["16686:16686", "4318:4318"]
+
+  grafana:
+    profiles: ["observability"]
+    image: grafana/grafana:12.0.2
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"     # local-only convenience: open http://localhost:3000 without a login
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/redirectx.json
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports: ["3000:3000"]
+    depends_on: [prometheus, jaeger]
 
 volumes:
   pgdata:

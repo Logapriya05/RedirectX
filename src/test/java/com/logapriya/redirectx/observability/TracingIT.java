@@ -74,10 +74,18 @@ class TracingIT extends IntegrationTestBase {
                 .allMatch(s -> s.getParentSpanContext().isValid());
     }
 
+    @Test
+    void actuatorRequestsAreNotTraced() throws Exception {
+        mvc.perform(get("/actuator/health")).andExpect(status().isOk());
+        mvc.perform(get("/r/missing1")).andExpect(status().isNotFound());
+        Await.serverSpan(spans, "/r/{code}"); // a later request has been exported
+        assertThat(spans.getFinishedSpanItems()).noneMatch(s -> s.getName().contains("actuator"));
+    }
+
     /** The server span finishes after the response is written; wait briefly for it. */
     static final class Await {
         static SpanData serverSpan(InMemorySpanExporter spans, String route) throws InterruptedException {
-            for (int i = 0; i < 50; i++) {
+            for (int i = 0; i < 150; i++) { // up to 15 s: the batch span processor exports every few seconds
                 for (SpanData s : spans.getFinishedSpanItems()) {
                     if (s.getName().contains(route)) return s;
                 }
