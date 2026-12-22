@@ -28,3 +28,4 @@
 - **Render Key Value is in-memory only:** a restart empties the cache and resets rate-limit counters. The cache refills from PostgreSQL on the next lookups.
 - **Single instance:** Neon's free plan has 100 CU-hours a month and Render's free plan has 750 instance hours per workspace, and other free services in the same workspace share those hours.
 - **Metrics are not public** in the `prod` profile (only `/actuator/health`); there's no hosted Prometheus/Grafana on the free plan.
+- **Tracing is local only and off by default**; the click analytics pipeline is not linked to the redirect's trace (no `traceparent` in the outbox). See docs/observability.md.
