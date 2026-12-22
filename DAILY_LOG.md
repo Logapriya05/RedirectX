@@ -1,5 +1,18 @@
 # Daily log
 
+
+## 2026-12-22 — Live on Render + Neon
+
+**Deployed:** https://redirectx-shu1.onrender.com (Render free web service + free Key Value, Singapore; Neon free Postgres, Singapore). Blueprint from `render.yaml` on main @ 417ad10. Render built the Dockerfile and the deploy went live about 2 minutes after the environment was saved.
+
+**Checks actually run against the live site (from a browser on Logapriya's machine):**
+- `/actuator/health` 200 UP; `/actuator/prometheus` 404.
+- Register 201, create link 201 (1.19 s, first DB write after start), short URL uses the onrender.com host.
+- 10 redirects: all 302; first 623 ms, then 90–181 ms (includes the network round trip from the client to Singapore).
+- Unknown code 404, no token 401, disable 200 then redirect 410.
+- 3 clicks on a new link → analytics summary showed `totalClicks: 3, uniqueVisitors: 1` within 8 s.
+- Cold start after sleep: not measured yet.
+
 ## Project status
 
 | Work package | Status | Evidence / remaining issue |
