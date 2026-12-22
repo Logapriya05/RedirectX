@@ -89,7 +89,7 @@ public class OutboxPublisher {
                 String err = result.failed().get(row.id());
                 if (err == null) continue;
                 failed.increment();
-                Instant next = Instant.now().plus(backoff(row.attempts() + 1));
+                Instant next = Instant.now().plus(withJitter(backoff(row.attempts() + 1)));
                 jdbc.update("UPDATE outbox_events SET attempts = attempts + 1, next_attempt_at = ?, last_error = ? WHERE id = ?",
                         Timestamp.from(next), err.substring(0, Math.min(err.length(), 500)), row.id());
                 log.warn("Outbox delivery failed for row {} (attempt {}): {}", row.id(), row.attempts() + 1, err);
@@ -140,6 +140,12 @@ public class OutboxPublisher {
                 WHERE published_at IS NULL AND attempts >= ?""", cfg.maxAttempts());
         refreshGauges();
         return n;
+    }
+
+    /** ±20% so rows that failed together (broker outage) do not all retry in the same instant. */
+    static Duration withJitter(Duration base) {
+        double factor = 0.8 + java.util.concurrent.ThreadLocalRandom.current().nextDouble() * 0.4;
+        return Duration.ofMillis((long) (base.toMillis() * factor));
     }
 
     static Duration backoff(int attempt) {

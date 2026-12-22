@@ -30,6 +30,15 @@ class RequestClassifierTest {
     }
 
     @Test
+    void referrerKeepsOnlyASafeHostAndDropsPathQueryAndJunk() {
+        assertThat(RequestClassifier.referrerDomain("https://Mail.Example.com/inbox?token=secret#x")).isEqualTo("mail.example.com");
+        assertThat(RequestClassifier.referrerDomain("javascript:alert(1)")).isNull();
+        assertThat(RequestClassifier.referrerDomain("https://<script>/")).isNull();
+        assertThat(RequestClassifier.referrerDomain("https://" + "a".repeat(250) + ".com/")).isNull();
+        assertThat(RequestClassifier.referrerDomain("not a url at all")).isNull();
+    }
+
+    @Test
     void visitorKeyIsStableWithinADayAndRotatesDaily() {
         var c = new RequestClassifier(new AppProperties(null, null, null, null, null,
                 new AppProperties.Analytics("local", "t", 10, "secret", null), null, null, null));
