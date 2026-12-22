@@ -3,7 +3,7 @@ import { api, ApiError, type Link, type Page } from './api'
 import TopLinks from './TopLinks'
 
 const toIso = (local: string) => (local ? new Date(local).toISOString() : undefined)
-const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : '—')
+const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : '—')
 
 export default function LinksPage({ onOpenAnalytics }: { onOpenAnalytics: (l: Link) => void }) {
   const [data, setData] = useState<Page<Link> | null>(null)
@@ -48,7 +48,7 @@ export default function LinksPage({ onOpenAnalytics }: { onOpenAnalytics: (l: Li
         {!loading && !loadError && data?.items.length === 0 && <p className="muted">No links yet. Create your first one above.</p>}
         {!loading && !loadError && data && data.items.length > 0 && (
           <div className="table-wrap">
-            <table>
+            <table className="stack">
               <thead><tr><th>Short link</th><th>Destination</th><th>Status</th><th>Expires</th><th>Created</th><th /></tr></thead>
               <tbody>
                 {data.items.map((l) => (
@@ -57,8 +57,8 @@ export default function LinksPage({ onOpenAnalytics }: { onOpenAnalytics: (l: Li
                       <button className="ghost small" onClick={() => navigator.clipboard?.writeText(l.shortUrl)}>Copy</button></td>
                     <td className="truncate" title={l.destinationUrl}>{l.destinationUrl}</td>
                     <td><span className={`badge ${l.effectiveStatus.toLowerCase()}`}>{l.effectiveStatus}</span></td>
-                    <td>{fmt(l.expiresAt)}</td>
-                    <td>{fmt(l.createdAt)}</td>
+                    <td data-label="Expires">{fmt(l.expiresAt)}</td>
+                    <td data-label="Created">{fmt(l.createdAt)}</td>
                     <td className="actions">
                       <button className="ghost small" onClick={() => onOpenAnalytics(l)}>Analytics</button>
                       <button className="ghost small" onClick={() => setEditing(l)}>Edit</button>

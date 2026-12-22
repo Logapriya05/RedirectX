@@ -8,6 +8,7 @@ consumer, so analytics never slows down or breaks a redirect.
 > Status: **MVP (work packages 1–3) implemented and tested locally.** Not production-ready.
 > See [docs/known-limitations.md](docs/known-limitations.md) and the status table in [DAILY_LOG.md](DAILY_LOG.md).
 
+![Sign-in page](docs/screenshots/sign-in.png)
 ![Links page](docs/screenshots/links.png)
 ![Analytics page](docs/screenshots/analytics.png)
 

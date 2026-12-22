@@ -4,6 +4,8 @@ import AuthForm from './AuthForm'
 import LinksPage from './LinksPage'
 import AnalyticsPage from './AnalyticsPage'
 import ModerationPage from './ModerationPage'
+import logoMark from './assets/logo-mark.webp'
+import logoWordmark from './assets/logo-wordmark.webp'
 
 export default function App() {
   const [auth, setAuth] = useState<TokenResponse | null>(session.get())
@@ -17,14 +19,17 @@ export default function App() {
 
   return (
     <div className="shell">
-      <header className="topbar">
-        <button className="brand" onClick={() => { setSelected(null); setView('links') }}>RedirectX</button>
+      <header className="topbar on-cream">
+        <button className="brand" onClick={() => { setSelected(null); setView('links') }}>
+          <img className="brand-mark" src={logoMark} alt="" width={260} height={161} />
+          <img className="brand-word" src={logoWordmark} alt="RedirectX" width={420} height={78} />
+        </button>
         {auth.user.role === 'ADMIN' && (
           <button className="ghost" onClick={() => { setSelected(null); setView(view === 'links' ? 'moderation' : 'links') }}>
             {view === 'links' ? 'Moderation' : 'My links'}
           </button>
         )}
-        <span className="muted">{auth.user.email}</span>
+        <span className="muted email">{auth.user.email}</span>
         <button className="ghost" onClick={logout}>Log out</button>
       </header>
       <main>
