@@ -34,3 +34,10 @@ app:
   cors-allowed-origins: ${APP_CORS_ORIGINS:${RENDER_EXTERNAL_URL:http://localhost:8080}}
   analytics:
     transport: local          # no Kafka on free tiers
+
+# The API spec is a development aid; the public demo does not serve it
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false

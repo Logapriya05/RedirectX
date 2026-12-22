@@ -52,6 +52,9 @@ logging:
   structured:
     format:
       console: ${LOG_FORMAT:}
+  # Every line of a request carries its X-Request-Id (RequestIdFilter) and, with tracing on, the trace id
+  pattern:
+    correlation: "[req=%X{requestId:-} trace=%X{traceId:-}] "
 
 management:
   endpoints:
