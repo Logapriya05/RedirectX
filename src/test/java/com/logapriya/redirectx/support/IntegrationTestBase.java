@@ -16,6 +16,7 @@ import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.PostgreSQLContainer;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.logapriya.redirectx.analytics.ClickCaptureService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 /**
@@ -37,9 +38,11 @@ public abstract class IntegrationTestBase {
     @Autowired protected JdbcTemplate jdbc;
     @Autowired protected StringRedisTemplate redis;
     @Autowired protected ObjectMapper mapper;
+    @Autowired private ClickCaptureService clickCapture;
 
     @BeforeEach
     void cleanState() {
+        clickCapture.drainNow(); // clicks still queued from the previous test must not land after the truncate
         jdbc.execute("TRUNCATE audit_events, abuse_reports, link_daily_visitors, link_referrer_daily_stats, link_hourly_stats, link_daily_stats, "
                 + "click_events, outbox_events, links, users RESTART IDENTITY CASCADE");
         redis.getConnectionFactory().getConnection().serverCommands().flushDb();

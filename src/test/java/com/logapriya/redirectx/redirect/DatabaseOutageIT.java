@@ -9,6 +9,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.time.Duration;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+
+import com.logapriya.redirectx.analytics.ClickCaptureService;
+import io.micrometer.core.instrument.MeterRegistry;
 
 import com.logapriya.redirectx.support.Await;
 import com.logapriya.redirectx.support.IntegrationTestBase;
@@ -20,12 +24,17 @@ import com.logapriya.redirectx.support.IntegrationTestBase;
  */
 class DatabaseOutageIT extends IntegrationTestBase {
 
+    @Autowired ClickCaptureService capture;
+    @Autowired MeterRegistry metrics;
+
     @Test
     void cachedLinksKeepRedirectingMissesFailFastAndServiceRecovers() throws Exception {
         String t = registerAndGetToken("db@x.com");
         createLink(t, "{\"destinationUrl\":\"https://cached.example\",\"customAlias\":\"warm01\"}");
         createLink(t, "{\"destinationUrl\":\"https://cold.example\",\"customAlias\":\"cold01\"}");
         mvc.perform(get("/r/warm01")).andExpect(status().isFound()); // now in Redis
+        capture.drainNow();                                           // its click reaches the outbox before the outage
+        double droppedBefore = metrics.counter("redirectx.clicks.dropped").count();
         redis.delete("link:v1:cold01");                                // make sure this one is not
 
         var docker = POSTGRES.getDockerClient();
@@ -52,6 +61,14 @@ class DatabaseOutageIT extends IntegrationTestBase {
             } catch (Exception e) {
                 return false;
             }
+        });
+        // The click captured during the outage is either written after recovery or dropped and counted.
+        // Wait for that, so it cannot land in the next test's freshly truncated tables.
+        Await.until(Duration.ofSeconds(30), "outage click settled", () -> {
+            capture.drainNow();
+            long rows = jdbc.queryForObject("SELECT count(*) FROM outbox_events", Long.class);
+            double dropped = metrics.counter("redirectx.clicks.dropped").count() - droppedBefore;
+            return rows + dropped >= 3; // warm-up click + outage click + recovery click
         });
     }
 }
