@@ -181,6 +181,20 @@ class AnalyticsPipelineIT extends IntegrationTestBase {
     }
 
     @Test
+    void summaryTellsTheDashboardHowManyClicksAreStillInFlight() throws Exception {
+        String t = registerAndGetToken("a@x.com");
+        long id = createLink(t, "{\"destinationUrl\":\"https://a.example\",\"customAlias\":\"fresh1\"}").get("id").asLong();
+        mvc.perform(get("/r/fresh1"));
+        awaitOutboxRows(1);
+        mvc.perform(get("/api/v1/links/" + id + "/analytics/summary").header("Authorization", bearer(t)))
+                .andExpect(jsonPath("$.totalClicks").value(0)).andExpect(jsonPath("$.pendingEvents").value(1))
+                .andExpect(jsonPath("$.generatedAt").exists());
+        publisher.publishBatch();
+        mvc.perform(get("/api/v1/links/" + id + "/analytics/summary").header("Authorization", bearer(t)))
+                .andExpect(jsonPath("$.totalClicks").value(1)).andExpect(jsonPath("$.pendingEvents").value(0));
+    }
+
+    @Test
     void purgeDeletesOnlyOldPublishedRows() {
         for (String publishedAt : new String[]{"now() - interval '2 days'", "now() - interval '1 hour'", "NULL"}) {
             jdbc.update("INSERT INTO outbox_events (event_id, aggregate_type, aggregate_id, event_type, payload, published_at) "

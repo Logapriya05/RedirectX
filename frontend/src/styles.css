@@ -40,7 +40,7 @@ h1 { font-size: 1.6rem; } h2 { font-size: 1.25rem; } h3 { font-size: 1.05rem; }
 
 label { display: grid; gap: .35rem; font-size: .9rem; color: var(--text-secondary); }
 label.inline { display: flex; align-items: center; gap: .5rem; } label.check { display: flex; align-items: center; gap: .4rem; }
-input, select { font: inherit; min-width: 0; padding: .6rem .7rem; border: 1px solid var(--field-border); border-radius: 8px; background: var(--field); color: var(--text-primary); }
+input, select, textarea { font: inherit; min-width: 0; padding: .6rem .7rem; border: 1px solid var(--field-border); border-radius: 8px; background: var(--field); color: var(--text-primary); }
 input::placeholder { color: var(--text-secondary); opacity: .85; }
 input[type=checkbox] { accent-color: var(--accent); }
 button { font: inherit; font-weight: 600; cursor: pointer; border: 1px solid transparent; border-radius: 8px; padding: .55rem 1rem; background: var(--accent); color: var(--on-accent); }

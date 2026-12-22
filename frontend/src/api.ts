@@ -8,7 +8,8 @@ export interface Link {
   expiresAt: string | null; createdAt: string; updatedAt: string
 }
 export interface Page<T> { items: T[]; page: number; size: number; totalItems: number; totalPages: number }
-export interface Summary { totalClicks: number; uniqueVisitors: number; from: string; to: string }
+export type ReportReason = 'PHISHING' | 'MALWARE' | 'SPAM' | 'ILLEGAL' | 'OTHER'
+export interface Summary { totalClicks: number; uniqueVisitors: number; from: string; to: string; pendingEvents: number; generatedAt: string }
 export interface Point { bucketStart: string; clicks: number }
 export interface TimeSeries { interval: 'day' | 'hour'; points: Point[] }
 export interface ReferrerCount { referrer: string; clicks: number }
@@ -89,5 +90,6 @@ export const api = {
   devices: (id: number, from: string, to: string) => request<Devices>('GET', `/api/v1/links/${id}/analytics/devices?${qs({ from, to })}`),
   abuseReports: (status: string, page: number) => request<{ items: AbuseReport[]; totalItems: number }>('GET', `/api/v1/admin/abuse-reports?${qs({ status, page, size: 20 })}`),
   resolveReport: (id: number, action: 'DISABLE_LINK' | 'DISMISS') => request<AbuseReport>('POST', `/api/v1/admin/abuse-reports/${id}/resolve`, { action }),
+  reportLink: (b: { shortCode: string; reason: ReportReason; details?: string }) => request<{ id: number; status: string }>('POST', '/api/v1/abuse-reports', b),
   topLinks: (from: string, to: string) => request<TopLink[]>('GET', `/api/v1/analytics/top-links?${qs({ from, to, limit: 5 })}`),
 }

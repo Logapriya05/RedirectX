@@ -59,8 +59,16 @@ public class AnalyticsService {
         return jdbc.queryForObject("""
                 SELECT coalesce(sum(total_clicks),0), coalesce(sum(unique_visitors),0) FROM link_daily_stats
                 WHERE link_id = ? AND stat_date BETWEEN ? AND ?""",
-                (rs, i) -> new Summary(linkId, r.from(), r.to(), rs.getLong(1), rs.getLong(2)),
+                (rs, i) -> new Summary(linkId, r.from(), r.to(), rs.getLong(1), rs.getLong(2),
+                        pendingEvents(linkId), java.time.Instant.now()),
                 linkId, Date.valueOf(r.from()), Date.valueOf(r.to()));
+    }
+
+    // Uses the partial index on unpublished rows, which stays small in normal operation
+    private long pendingEvents(long linkId) {
+        Long n = jdbc.queryForObject("SELECT count(*) FROM outbox_events WHERE published_at IS NULL AND aggregate_id = ?",
+                Long.class, String.valueOf(linkId));
+        return n == null ? 0 : n;
     }
 
     /** Zero-filled series so the chart shows gaps honestly instead of joining distant points. */
