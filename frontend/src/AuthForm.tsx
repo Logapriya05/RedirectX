@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from 'react'
 import { api, ApiError, type TokenResponse } from './api'
 import logo from './assets/logo.webp'
+import ReportForm from './ReportForm'
 
 export default function AuthForm({ onAuthenticated }: { onAuthenticated: (t: TokenResponse) => void }) {
-  const [mode, setMode] = useState<'login' | 'register'>('login')
+  const [mode, setMode] = useState<'login' | 'register' | 'report'>(window.location.hash === '#report' ? 'report' : 'login')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
@@ -27,6 +28,7 @@ export default function AuthForm({ onAuthenticated }: { onAuthenticated: (t: Tok
         <h1><img src={logo} alt="RedirectX: shorten, share, redirect" width={1000} height={632} /></h1>
       </div>
       <div className="auth-panel">
+        {mode === 'report' ? <ReportForm onDone={() => { setMode('login'); window.location.hash = '' }} /> : <>
         <form className="card" onSubmit={submit}>
           <h2>{mode === 'login' ? 'Sign in' : 'Create an account'}</h2>
           <p className="muted">{mode === 'login' ? 'Manage your short links and see their clicks.' : 'Use a password of at least 8 characters.'}</p>
@@ -39,6 +41,8 @@ export default function AuthForm({ onAuthenticated }: { onAuthenticated: (t: Tok
             {mode === 'login' ? 'No account? Register' : 'Have an account? Sign in'}
           </button>
         </form>
+        <button type="button" className="ghost small" onClick={() => { setMode('report'); setError('') }}>Report an abusive link</button>
+        </>}
       </div>
     </div>
   )

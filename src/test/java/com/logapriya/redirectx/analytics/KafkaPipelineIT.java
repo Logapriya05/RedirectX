@@ -41,6 +41,7 @@ class KafkaPipelineIT extends IntegrationTestBase {
     @Autowired KafkaTemplate<String, String> kafka;
     @Autowired ClickEventCodec codec;
     @Autowired KafkaListenerEndpointRegistry listeners;
+    @Autowired io.micrometer.core.instrument.MeterRegistry metrics;
 
     private long dailyTotal(long linkId) {
         Long n = jdbc.queryForObject("SELECT coalesce(sum(total_clicks),0) FROM link_daily_stats WHERE link_id = ?", Long.class, linkId);
@@ -98,6 +99,10 @@ class KafkaPipelineIT extends IntegrationTestBase {
             assertThat(new String(r.headers().lastHeader("kafka_dlt-exception-message").value()))
                     .contains("Unparseable click event");
         });
+        // Operators see it without reading the DLT: dead-letter counter and the consumer lag gauge exist
+        double dead = metrics.find("redirectx.kafka.dead_lettered").counters().stream().mapToDouble(c -> c.count()).sum();
+        assertThat(dead).isGreaterThanOrEqualTo(1);
+        assertThat(metrics.find("kafka.consumer.fetch.manager.records.lag.max").gauges()).isNotEmpty();
     }
 
     private List<ConsumerRecord<String, String>> readDeadLetters() {

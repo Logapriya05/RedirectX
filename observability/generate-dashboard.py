@@ -48,6 +48,19 @@ ts("Rate-limited requests (429)", [('sum by (bucket) (rate(redirectx_ratelimit_r
    "Requests rejected by the per-IP / per-user limits.", w=8)
 ts("JVM heap used", [('sum(jvm_memory_used_bytes{area="heap"})',"used"),('sum(jvm_memory_max_bytes{area="heap"})',"max")], 16, 20, "bytes",
    "Heap after GC churn; compare with the 512 MB free-plan limit.", w=8)
+ts("Outbox: dead rows and delivery failures", [('redirectx_outbox_dead',"dead (gave up, needs requeue)"),
+     ('rate(redirectx_outbox_publish_failures_total[1m])',"delivery failures / s")], 0, 28, "short",
+   "Dead rows stop retrying after max-attempts. Fix the cause, then POST /api/v1/admin/outbox/requeue-dead (docs/runbook.md).", w=8)
+ts("Kafka consumer lag", [('max by (topic) (kafka_consumer_fetch_manager_records_lag_max)',"{{topic}}")], 8, 28, "short",
+   "Kafka transport only. Records the analytics consumer is behind. Empty in local transport mode.", w=8)
+ts("Kafka retries and dead letters", [('rate(redirectx_kafka_retries_total[1m])',"retries"),
+     ('sum by (exception) (rate(redirectx_kafka_dead_lettered_total[1m]))',"DLT: {{exception}}")], 16, 28, "ops",
+   "Retries = transient failures retried with backoff. DLT = sent to redirectx.click-events.v1.DLT (docs/runbook.md).", w=8)
+ts("PostgreSQL: query time and pool", [('sum(rate(spring_data_repository_invocations_seconds_sum[1m])) / sum(rate(spring_data_repository_invocations_seconds_count[1m]))',"avg repository call"),
+     ('max(hikaricp_connections_acquire_seconds_max)',"max wait for a pooled connection")], 0, 36, "s",
+   "Average Spring Data repository call time (link lookups, writes) and the worst connection wait. Rising wait = pool too small or DB slow.", w=12)
+ts("PostgreSQL pool connections", [('max(hikaricp_connections_active)',"active"),('max(hikaricp_connections_pending)',"waiting threads"),
+     ('max(hikaricp_connections_max)',"max")], 12, 36, "short", "Hikari pool usage. Waiting threads > 0 means requests queue for a connection.", w=12)
 dash={"title":"RedirectX","uid":"redirectx","schemaVersion":39,"version":1,"editable":True,"refresh":"5s",
       "time":{"from":"now-15m","to":"now"},"tags":["redirectx"],"panels":panels,
       "links":[{"title":"Traces (Jaeger)","url":"http://localhost:16686/search?service=redirectx","type":"link","targetBlank":True}]}

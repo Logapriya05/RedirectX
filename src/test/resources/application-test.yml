@@ -7,3 +7,8 @@ app:
   # Tests call scheduled jobs (outbox publisher, cache retry, purges) explicitly
   scheduling:
     enabled: false
+spring:
+  datasource:
+    hikari:
+      data-source-properties:
+        socketTimeout: 3   # DatabaseOutageIT pauses PostgreSQL; fail fast instead of waiting 30 s

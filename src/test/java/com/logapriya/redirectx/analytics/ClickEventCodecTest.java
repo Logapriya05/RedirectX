@@ -40,5 +40,8 @@ class ClickEventCodecTest {
         assertThat(OutboxPublisher.backoff(1).toSeconds()).isEqualTo(2);
         assertThat(OutboxPublisher.backoff(3).toSeconds()).isEqualTo(8);
         assertThat(OutboxPublisher.backoff(20).toSeconds()).isEqualTo(300);
+        for (int i = 0; i < 200; i++) {
+            assertThat(OutboxPublisher.withJitter(java.time.Duration.ofSeconds(10)).toMillis()).isBetween(8000L, 12000L);
+        }
     }
 }

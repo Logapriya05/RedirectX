@@ -1,11 +1,10 @@
 # Known limitations (honest list)
 
 ## Not implemented yet (Phase 2)
-- A public web form for abuse reports (the API exists; the dashboard has the admin side only).
 - Admin management UI (admins are promoted with SQL).
 - Domain allow/deny lists and safe-browsing checks for destinations (only scheme, userinfo, and self-loop are checked).
 - Re-enabling a disabled link (spec lists disable only).
-- Deployment, OpenTelemetry tracing, Grafana dashboards, Resilience4j.
+- Resilience4j (a small hand-rolled breaker is used instead, ADR-013).
 - Refresh tokens / token revocation; frontend stores the JWT in `localStorage`.
 
 ## Known trade-offs and edge cases
@@ -15,7 +14,9 @@
 - **Stale cache after crash during a Redis outage:** a failed post-commit cache update is retried in memory only. If the app also restarts before Redis recovers, the stale entry can survive until its TTL (≤ `CACHE_MAX_TTL`, default 1 h). Expiry is still enforced on every hit.
 - **Redis outage:** the first few redirects after Redis goes down wait out the 200 ms timeout (measured with default settings: 2 at ~0.42 s, 1 at ~0.21 s). Then the shared circuit breaker opens and redirects skip Redis entirely (~7–11 ms each, served from PostgreSQL). While it is open, **rate limits are not enforced** (fail open). Every 5 s one call probes Redis, and a failed probe costs that one request ~200 ms. The breaker state is per app instance.
 - **No negative caching:** requests for unknown codes always reach PostgreSQL; the per-IP redirect limit bounds this per client.
-- **No stampede protection:** concurrent misses on a hot key all query PostgreSQL once each.
+- **Miss coalescing is per instance:** concurrent misses on one code share a single PostgreSQL query inside one app instance (ADR-016); N instances can still issue N queries.
+- **DB partition:** uncached redirects fail with 503 after ~4 s (pool + socket timeouts), not instantly. Clicks captured during a DB outage are retried 3× and then dropped (counted).
+- **DLQ replay is a manual console procedure** (docs/runbook.md). It was written against the Kafka 3.9 CLI but not executed end to end in CI; the deduplication that makes replay safe is tested.
 - **Outbox publisher holds row locks while sending** (bounded by Kafka timeouts, ~10 s). Fine for one or a few instances.
 - **Consumer restart delay:** after the app is killed without a clean shutdown, Kafka waits for the old member's session timeout (45 s) before reassigning its partitions, so analytics lag during that window. Nothing is lost.
 - **Unique visitors** over a range is a sum of daily uniques.

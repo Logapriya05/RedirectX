@@ -66,6 +66,10 @@ export default function AnalyticsPage({ link, onBack }: { link: Link; onBack: ()
       {error && <p className="error">{error}</p>}
       {data && (
         <>
+          <p className="muted small-note" aria-live="polite">
+            Updated {new Date(data.summary.generatedAt).toLocaleTimeString()}
+            {data.summary.pendingEvents > 0 && ` · ${data.summary.pendingEvents} new click${data.summary.pendingEvents === 1 ? '' : 's'} still being processed, refresh in a few seconds`}
+          </p>
           <div className="tiles">
             <div className="card tile"><div className="muted">Total clicks</div><div className="hero">{data.summary.totalClicks}</div></div>
             <div className="card tile"><div className="muted">Unique visitors (daily, summed)</div><div className="hero">{data.summary.uniqueVisitors}</div></div>

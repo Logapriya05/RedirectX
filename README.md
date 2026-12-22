@@ -11,6 +11,7 @@ consumer, so analytics never slows down or breaks a redirect.
 ![Sign-in page](docs/screenshots/sign-in.png)
 ![Links page](docs/screenshots/links.png)
 ![Analytics page](docs/screenshots/analytics.png)
+![Public report form](docs/screenshots/report-link.png)
 
 ## Architecture (short)
 
@@ -28,7 +29,9 @@ Dashboard ──> /api/v1/links/{id}/analytics/** ──> pre-aggregated tables 
 ```
 
 Details: [docs/architecture.md](docs/architecture.md) · decisions: [DECISIONS.md](DECISIONS.md) ·
-API: [docs/api-examples.md](docs/api-examples.md)
+API: [docs/api-examples.md](docs/api-examples.md), OpenAPI spec [docs/openapi.json](docs/openapi.json) (live Swagger UI at
+http://localhost:8080/swagger-ui.html when running locally) · runbook: [docs/runbook.md](docs/runbook.md) ·
+checklist evidence: [docs/completion-matrix.md](docs/completion-matrix.md)
 
 ## Stack
 
@@ -110,7 +113,12 @@ Render (app + Key Value) plus Neon (PostgreSQL), $0. The step-by-step guide and 
 
 ## Abuse handling and admins
 
-- Anyone can report a link: `POST /api/v1/abuse-reports` with `{"shortCode","reason","details"}` (reasons: PHISHING, MALWARE, SPAM, ILLEGAL, OTHER).
+- **Acceptable use:** RedirectX must not be used for phishing, malware, spam or illegal content. Controls: http/https
+  destinations only (no `javascript:`/`data:`, no credentials in the URL, no loops to itself), per-user rate limits and
+  quotas, a public report form, admin moderation that disables a link for everyone (410), and an audit trail. There is
+  no automatic malicious-URL scanning (see known limitations).
+- Anyone can report a link from the **Report an abusive link** button on the sign-in page (`/#report`), or with
+  `POST /api/v1/abuse-reports` with `{"shortCode","reason","details"}` (reasons: PHISHING, MALWARE, SPAM, ILLEGAL, OTHER).
 - Admins see a **Moderation** page in the dashboard (or `GET /api/v1/admin/abuse-reports`) and can disable the link or dismiss the report. Every admin action is written to `audit_events`.
 - There is no API to become an admin. Promote an account in the database, then log in again:
   `docker compose exec postgres psql -U postgres -d redirectx -c "UPDATE users SET role='ADMIN' WHERE email='you@example.com'"`

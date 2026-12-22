@@ -46,12 +46,16 @@ public class RequestClassifier {
         return "other";
     }
 
-    /** Host of the Referer header, lowercased, without "www."; null when absent or unparseable. */
+    /**
+     * Host of the Referer header, lowercased, without "www."; null when absent, unparseable or not a
+     * plausible DNS name. Only the host is kept (no path or query, which can carry tokens), and
+     * URI.getHost() only returns hostname characters, so nothing script-like reaches the DB or the UI.
+     */
     public static String referrerDomain(String referer) {
         if (referer == null || referer.isBlank()) return null;
         try {
             String host = URI.create(referer.trim()).getHost();
-            if (host == null) return null;
+            if (host == null || host.length() > 253) return null; // DNS limit; also fits VARCHAR(255)
             host = host.toLowerCase(Locale.ROOT);
             return host.startsWith("www.") ? host.substring(4) : host;
         } catch (IllegalArgumentException e) {
