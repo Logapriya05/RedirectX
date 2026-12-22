@@ -42,15 +42,15 @@ export default function ModerationPage() {
       {reports?.length === 0 && <p className="muted">No {status.toLowerCase()} reports.</p>}
       {reports && reports.length > 0 && (
         <div className="table-wrap">
-          <table>
+          <table className="stack">
             <thead><tr><th>Reported</th><th>Short link</th><th>Destination (not clickable)</th><th>Reason</th><th>Details</th><th>Link</th><th /></tr></thead>
             <tbody>
               {reports.map((r) => (
                 <tr key={r.id}>
-                  <td>{new Date(r.createdAt).toLocaleString()}</td>
+                  <td data-label="Reported">{new Date(r.createdAt).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}</td>
                   <td><code>/r/{r.shortCode}</code>{r.openReportsForLink > 1 && <span className="muted"> ({r.openReportsForLink} open)</span>}</td>
                   <td className="truncate" title={r.destinationUrl}>{r.destinationUrl}</td>
-                  <td>{r.reason}</td>
+                  <td data-label="Reason">{r.reason}</td>
                   <td className="truncate" title={r.details ?? ''}>{r.details ?? '—'}</td>
                   <td><span className={`badge ${r.linkStatus.toLowerCase()}`}>{r.linkStatus}</span></td>
                   <td className="actions">

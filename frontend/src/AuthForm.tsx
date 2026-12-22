@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { api, ApiError, type TokenResponse } from './api'
+import logo from './assets/logo.webp'
 
 export default function AuthForm({ onAuthenticated }: { onAuthenticated: (t: TokenResponse) => void }) {
   const [mode, setMode] = useState<'login' | 'register'>('login')
@@ -22,18 +23,23 @@ export default function AuthForm({ onAuthenticated }: { onAuthenticated: (t: Tok
 
   return (
     <div className="auth">
-      <form className="card" onSubmit={submit}>
-        <h1>RedirectX</h1>
-        <p className="muted">{mode === 'login' ? 'Sign in to manage your links' : 'Create an account'}</p>
-        <label>Email<input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" /></label>
-        <label>Password<input type="password" required value={password} onChange={(e) => setPassword(e.target.value)}
-          autoComplete={mode === 'login' ? 'current-password' : 'new-password'} /></label>
-        {error && <p className="error" role="alert">{error}</p>}
-        <button type="submit" disabled={busy}>{busy ? 'Please wait…' : mode === 'login' ? 'Sign in' : 'Create account'}</button>
-        <button type="button" className="ghost" onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setError('') }}>
-          {mode === 'login' ? 'No account? Register' : 'Have an account? Sign in'}
-        </button>
-      </form>
+      <div className="auth-brand on-cream">
+        <h1><img src={logo} alt="RedirectX: shorten, share, redirect" width={1000} height={632} /></h1>
+      </div>
+      <div className="auth-panel">
+        <form className="card" onSubmit={submit}>
+          <h2>{mode === 'login' ? 'Sign in' : 'Create an account'}</h2>
+          <p className="muted">{mode === 'login' ? 'Manage your short links and see their clicks.' : 'Use a password of at least 8 characters.'}</p>
+          <label>Email<input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" /></label>
+          <label>Password<input type="password" required value={password} onChange={(e) => setPassword(e.target.value)}
+            autoComplete={mode === 'login' ? 'current-password' : 'new-password'} /></label>
+          {error && <p className="error" role="alert">{error}</p>}
+          <button type="submit" disabled={busy}>{busy ? 'Please wait…' : mode === 'login' ? 'Sign in' : 'Create account'}</button>
+          <button type="button" className="ghost" onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setError('') }}>
+            {mode === 'login' ? 'No account? Register' : 'Have an account? Sign in'}
+          </button>
+        </form>
+      </div>
     </div>
   )
 }
