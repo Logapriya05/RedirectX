@@ -119,6 +119,29 @@ public class OutboxPublisher {
         }
     }
 
+    public record OutboxStatus(long pending, long oldestPendingAgeSeconds, long dead, List<String> recentErrors) {}
+
+    /** Operator view of the outbox: what is waiting, what gave up, and why. */
+    public OutboxStatus status() {
+        refreshGauges();
+        List<String> errors = jdbc.queryForList("""
+                SELECT DISTINCT last_error FROM outbox_events
+                WHERE published_at IS NULL AND last_error IS NOT NULL LIMIT 5""", String.class);
+        return new OutboxStatus(backlog.get(), oldestPendingAgeSeconds.get(), deadCount.get(), errors);
+    }
+
+    /**
+     * Gives rows that exhausted max-attempts another full set of attempts, starting now. Use after
+     * fixing the cause (broker back, bad config fixed). Safe to repeat: delivery is idempotent downstream.
+     */
+    public int requeueDead() {
+        int n = jdbc.update("""
+                UPDATE outbox_events SET attempts = 0, next_attempt_at = now()
+                WHERE published_at IS NULL AND attempts >= ?""", cfg.maxAttempts());
+        refreshGauges();
+        return n;
+    }
+
     static Duration backoff(int attempt) {
         long seconds = Math.min(300, 1L << Math.min(attempt, 9)); // 2s, 4s, 8s ... capped at 5 min
         return Duration.ofSeconds(seconds);

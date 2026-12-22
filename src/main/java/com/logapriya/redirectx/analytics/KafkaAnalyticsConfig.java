@@ -12,12 +12,16 @@ import org.springframework.kafka.listener.DeadLetterPublishingRecoverer;
 import org.springframework.kafka.listener.DefaultErrorHandler;
 import org.springframework.util.backoff.ExponentialBackOff;
 
+import io.micrometer.core.instrument.MeterRegistry;
+
 import com.logapriya.redirectx.common.AppProperties;
 
 /**
  * Kafka wiring, active only with ANALYTICS_TRANSPORT=kafka. Retries transient failures with
  * exponential backoff (3 retries), then publishes the record to "{topic}.DLT". Poison messages
  * (InvalidEventException, FK violations for unknown links) skip retries and go straight to the DLT.
+ * Metrics: redirectx.kafka.retries, redirectx.kafka.dead_lettered{exception}; consumer lag comes from
+ * the Kafka client metrics Boot binds (kafka_consumer_fetch_manager_records_lag_max).
  */
 @Configuration
 @ConditionalOnProperty(name = "app.analytics.transport", havingValue = "kafka")
@@ -34,12 +38,18 @@ public class KafkaAnalyticsConfig {
     }
 
     @Bean
-    DefaultErrorHandler kafkaErrorHandler(KafkaTemplate<String, String> template) {
-        var recoverer = new DeadLetterPublishingRecoverer(template,
+    DefaultErrorHandler kafkaErrorHandler(KafkaTemplate<String, String> template, MeterRegistry metrics) {
+        var dlt = new DeadLetterPublishingRecoverer(template,
                 (record, ex) -> new TopicPartition(record.topic() + ".DLT", -1));
         var backOff = new ExponentialBackOff(500, 2.0);
         backOff.setMaxAttempts(3);
-        var handler = new DefaultErrorHandler(recoverer, backOff);
+        var retries = metrics.counter("redirectx.kafka.retries");
+        var handler = new DefaultErrorHandler((record, ex) -> {
+            Throwable root = ex.getCause() != null ? ex.getCause() : ex; // unwrap ListenerExecutionFailedException
+            metrics.counter("redirectx.kafka.dead_lettered", "exception", root.getClass().getSimpleName()).increment();
+            dlt.accept(record, ex);
+        }, backOff);
+        handler.setRetryListeners((record, ex, attempt) -> retries.increment());
         handler.addNotRetryableExceptions(InvalidEventException.class, DataIntegrityViolationException.class);
         return handler;
     }
