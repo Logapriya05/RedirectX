@@ -104,6 +104,8 @@ CI runs the same `./mvnw verify` and builds the frontend.
 
 ## Deploy (free tier)
 
+**Live demo:** https://redirectx-shu1.onrender.com (free plan: the first visit after 15 min idle takes a while to wake up).
+
 Render (app + Key Value) plus Neon (PostgreSQL), $0. The step-by-step guide and the measured startup and memory on a 512 MB / 0.1 CPU limit are in [docs/deployment.md](docs/deployment.md).
 
 ## Abuse handling and admins
@@ -129,5 +131,5 @@ Method, caveats and the analytics-throughput finding: [docs/performance.md](docs
 
 ## Limitations
 
-Deployment, a Redis circuit breaker and tracing are **not implemented yet**.
+Live on free tiers (Render + Neon). Free-plan cold start and other limits are listed in the file below.
 Full list: [docs/known-limitations.md](docs/known-limitations.md).

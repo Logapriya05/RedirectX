@@ -56,7 +56,7 @@ Format: context → decision → alternatives → consequences.
 
 ## ADR-011 Batched, set-based aggregation and a pending-only outbox index
 - **Context:** The k6 run showed analytics draining ~1,000 events/s against ~4,800 redirects/s. Investigation found two causes: one transaction of ~5 statements per event, and an outbox poll query that scanned the primary key past every already-published row (159 ms per batch at 527k rows).
-- **Decision:** `ClickAggregator.applyBatch`: one `INSERT … SELECT FROM unnest(arrays) ON CONFLICT (event_id) DO NOTHING RETURNING event_id` decides which events are new; the batch is combined in memory and written as one upsert per (link, day), (link, hour), (link, day, referrer), with keys sorted so concurrent consumers lock rows in the same order. Runs in its own transaction (`REQUIRES_NEW`). If a batch fails (e.g. an unknown link id), events are retried one by one so a single bad event cannot block the rest. Kafka consumer becomes a batch listener with concurrency 3 (= partitions), reporting a bad record by index with `BatchListenerFailedException`. Migration V3 adds a partial index on `outbox_events(id) WHERE published_at IS NULL`; published rows older than 24 h are purged every 10 minutes.
+- **Decision:** `ClickAggregator.applyBatch`: one `INSERT … SELECT FROM unnest(arrays) ON CONFLICT (event_id) DO NOTHING RETURNING event_id` decides which events are new; the batch is combined in memory and written as one upsert per (link, day), (link, hour), (link, day, referrer), with keys sorted so concurrent consumers lock rows in the same order. Runs under a JDBC savepoint on the caller's connection (first written as `REQUIRES_NEW`, which deadlocked against the publisher's row locks; see DAILY_LOG 2026-12-21 and the `ClickAggregator` Javadoc). If a batch fails (e.g. an unknown link id), events are retried one by one so a single bad event cannot block the rest. Kafka consumer becomes a batch listener with concurrency 3 (= partitions), reporting a bad record by index with `BatchListenerFailedException`. Migration V3 adds a partial index on `outbox_events(id) WHERE published_at IS NULL`; published rows older than 24 h are purged every 10 minutes.
 - **Alternatives:** Parallel per-event workers (more connections and row-lock contention on hot links); dropping the raw `click_events` dedup table (loses idempotency).
 - **Consequences:** Measured drain rate ~12,200 events/s (docs/performance.md). DLT headers now name `BatchListenerFailedException` as the cause; the original message is in `kafka_dlt-exception-message`.
 
@@ -67,15 +67,17 @@ Format: context → decision → alternatives → consequences.
 - **Audit:** `audit_events` rows written in the same transaction as the change (create, update, disable, delete, admin disable, dismiss).
 - **Retention:** daily job deletes `click_events` and `link_daily_visitors` older than 90 days in 5,000-row chunks; aggregates are kept.
 
-## ADR-013 Hand-rolled circuit breaker for the Redis cache
+## ADR-013 Hand-rolled circuit breaker for Redis, shared by the cache and the rate limiter
 
-**Context.** With Redis down, every redirect waited out the 200 ms client timeout before falling back to PostgreSQL (~0.21 s per redirect instead of ~10 ms).
+**Context.** With Redis down, every Redis call on the redirect path waited out the 200 ms client timeout. A redirect makes two such calls: the per-IP rate limit check and the cache lookup.
 
-**Decision.** A small `CircuitBreaker` class (CLOSED, OPEN, HALF_OPEN) guards every cache call. After 5 consecutive failures it opens for 5 s and calls go straight to PostgreSQL. After that, one request probes Redis: success closes the circuit, failure opens it for another 5 s. Cache writes that are skipped while it is open go to the existing retry queue, so invalidations are not lost.
+**Decision.** A small `CircuitBreaker` class (CLOSED, OPEN, HALF_OPEN), as **one shared bean**, guards every Redis call from `LinkCache` and `RateLimiter`. After 5 consecutive failures it opens for 5 s: cache calls go straight to PostgreSQL and the rate limiter fails open without calling Redis. Then one call probes Redis: success closes the circuit, failure opens it for another 5 s. Cache writes skipped while it is open go to the existing retry queue, so invalidations are not lost.
+
+**Correction (2026-12-22).** The first version (PR 6) guarded only the cache. Its measurement used `RATE_LIMIT_REDIRECT=0`, so it missed that the rate limiter still called Redis on every redirect. With the default limit (600/min) and Redis shut down, main measured 5 redirects at ~0.42 s and then ~0.21 s for every request after that. Sharing the breaker fixed it.
 
 **Why not Resilience4j.** About 70 lines cover the one place we need it, there is no new dependency, and the state machine is easy to explain and unit test. If more call sites need breakers, retries or bulkheads, switch to Resilience4j.
 
-**Consequence.** Measured locally with Redis shut down: 5 requests at ~0.21 s, then 20 requests averaging ~10 ms. The circuit closed again on the first request after Redis came back. While it is open, PostgreSQL takes all redirect reads, so its pool size matters more during an outage.
+**Consequence.** Measured locally with the default rate limits and Redis shut down: 2 redirects at ~0.42 s, 1 at ~0.21 s, then about 7–11 ms each (12 requests). `RedirectCacheIT` checks this through the full app with a paused Redis container. While the circuit is open, PostgreSQL takes all redirect reads and rate limits are not enforced.
 
 ## ADR-014 Free-tier deployment: one Docker image on Render, Neon PostgreSQL
 

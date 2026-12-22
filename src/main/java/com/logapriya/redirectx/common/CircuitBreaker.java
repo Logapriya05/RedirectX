@@ -1,11 +1,14 @@
-package com.logapriya.redirectx.redirect;
+package com.logapriya.redirectx.common;
 
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 
 /**
- * Minimal circuit breaker for the Redis cache (hand-rolled to avoid a new dependency).
+ * Minimal circuit breaker for Redis (hand-rolled to avoid a new dependency). ONE instance is
+ * shared by every Redis caller on the redirect path (cache and rate limiter, see
+ * {@link RedisResilienceConfig}): they talk to the same server, so they should agree on whether
+ * it is down.
  *
  * <ul>
  *   <li>CLOSED: calls go through. {@code threshold} consecutive failures open the circuit.</li>
@@ -14,7 +17,7 @@ import java.time.Instant;
  *       Success closes the circuit; failure opens it again for another {@code openFor}.</li>
  * </ul>
  *
- * Why: with Redis down, every redirect otherwise waits out the 200 ms client timeout. With the
+ * Why: with Redis down, every Redis call otherwise waits out the 200 ms client timeout. With the
  * circuit open, redirects pay only the database lookup. Thread-safe via synchronized; the critical
  * sections are a few field reads and writes, far cheaper than the network calls they guard.
  */
