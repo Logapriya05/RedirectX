@@ -1,6 +1,15 @@
 # Daily log
 
 
+## 2026-12-22 — Fix: rate limiter bypassed the Redis circuit breaker
+
+**Bug (reported while writing the interview guide, confirmed here):** `RateLimiter` called Redis on every redirect without the circuit breaker. Measured on main (417ad10) with the default `RATE_LIMIT_REDIRECT=600` and Redis shut down: 5 redirects at ~0.42 s, then **~0.21 s for every request after that**. The breaker opened, but only the cache lookup used it. The PR 6 measurement used `RATE_LIMIT_REDIRECT=0`, which hid this. Its "~10 ms" figure was wrong for default settings.
+
+**Fix:** one `CircuitBreaker` bean shared by `LinkCache` and `RateLimiter` (ADR-013 updated). Same test after the fix: 2 at ~0.42 s, 1 at ~0.21 s, then 7–11 ms (12 requests).
+
+**Tests:** new `RateLimiterTest.openCircuitSkipsRedisEntirely`, new `RedirectCacheIT.withRedisDownRedirectsStopWaitingOnceTheSharedBreakerOpens` (paused Redis container, default limits, average < 50 ms once open). `./mvnw verify`: 70 tests, 0 failures (35 unit, 35 integration).
+
+**Docs fixed:** README and known-limitations no longer say deployment and the breaker are missing; architecture.md and ADR-011 describe the savepoint instead of per-event or `REQUIRES_NEW` transactions.
 ## 2026-12-22 — Live on Render + Neon
 
 **Deployed:** https://redirectx-shu1.onrender.com (Render free web service + free Key Value, Singapore; Neon free Postgres, Singapore). Blueprint from `render.yaml` on main @ 417ad10. Render built the Dockerfile and the deploy went live about 2 minutes after the environment was saved.
@@ -34,7 +43,8 @@
 | P2 k6 warm/cold redirect benchmark | Verified | docs/performance.md |
 | P2 analytics batching + outbox index | Verified | 55 tests pass; drain ~1,000 → ~12,200 events/s (docs/performance.md) |
 | P2 rate limits, quota, abuse reports + moderation, audit, retention | Verified | `AbuseProtectionIT` (7), `RateLimiterTest` (2); browser check of moderation page; smoke test 13/13 |
-| P2 Redis circuit breaker, deployment | Not started | See docs/known-limitations.md |
+| P2 Redis circuit breaker (shared by cache + rate limiter) | Verified | ADR-013; corrected 2026-12-22 |
+| P2 Free-tier deployment | Verified | Live at https://redirectx-shu1.onrender.com |
 
 ## 2026-12-21 — Phase 2: Testcontainers integration and failure tests
 
@@ -57,7 +67,7 @@
 **Abuse protection (same day):** V4 migration (users.role, abuse_reports, audit_events, click retention index). Redis fixed-window rate limits (fail open), per-user quota with row lock, public abuse reports, admin moderation API + dashboard page, audit log, 90-day raw click retention. `./mvnw verify`: 64 tests, 0 failures. Smoke test 13/13 with default limits.
 - Bug found by the full test run: it hung. The outbox publisher held row locks while the aggregator waited for a second connection (REQUIRES_NEW), and that connection waited behind the publisher: a deadlock inside the app that PostgreSQL cannot see. Fixed by running the aggregator on the same connection under a JDBC savepoint, and by switching off scheduled jobs in tests.
 
-**Redis circuit breaker (same day):** `CircuitBreaker` around every cache call (ADR-013), metric `redirectx_cache_circuit_open`. Run against the real app with Redis shut down: 5 redirects at ~0.21 s, then 20 averaging 0.0097 s, all 302. After Redis restarted the circuit closed (gauge 1 → 0). Smoke test 13/13. `./mvnw verify`: 68 tests, 0 failures (34 unit, 34 integration).
+**Redis circuit breaker (same day):** `CircuitBreaker` around every cache call (ADR-013), metric `redirectx_cache_circuit_open`. Run against the real app with Redis shut down: 5 redirects at ~0.21 s, then 20 averaging 0.0097 s, all 302 (run with `RATE_LIMIT_REDIRECT=0`; with default limits this did not hold, see the 2026-12-22 correction). After Redis restarted the circuit closed (gauge 1 → 0). Smoke test 13/13. `./mvnw verify`: 68 tests, 0 failures (34 unit, 34 integration).
 
 **Free-tier deployment config (same day, Logapriya chose free tiers):** Dockerfile (dashboard bundled into the jar), `render.yaml` (Render web + Key Value), `prod` profile, Neon for PostgreSQL, CI job that builds the image, docs/deployment.md (ADR-014). Docker Hub was rate-limited from the build container, so the Dockerfile itself was not built here (CI builds it). Instead the same jar ran with `prod` in a container limited to 512 MB / 0.1 CPU: health UP after 154 s, 274 MB used, smoke test 13/13, dashboard served, `/actuator/prometheus` 404, health still UP with Redis stopped.
 

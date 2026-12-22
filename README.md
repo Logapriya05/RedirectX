@@ -131,5 +131,5 @@ Method, caveats and the analytics-throughput finding: [docs/performance.md](docs
 
 ## Limitations
 
-Deployment, a Redis circuit breaker and tracing are **not implemented yet**.
+Live on free tiers (Render + Neon). Free-plan cold start and other limits are listed in the file below.
 Full list: [docs/known-limitations.md](docs/known-limitations.md).

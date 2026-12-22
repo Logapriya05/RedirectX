@@ -1,4 +1,4 @@
-package com.logapriya.redirectx.redirect;
+package com.logapriya.redirectx.common;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -9,7 +9,7 @@ import java.time.ZoneOffset;
 
 import org.junit.jupiter.api.Test;
 
-import com.logapriya.redirectx.redirect.CircuitBreaker.State;
+import com.logapriya.redirectx.common.CircuitBreaker.State;
 
 class CircuitBreakerTest {
 

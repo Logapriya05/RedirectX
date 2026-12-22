@@ -13,14 +13,14 @@
 - **Role changes apply at next login** (the role is a JWT claim; tokens live 2 h).
 - **Click loss window:** clicks sit in an in-memory queue (≤ 10 000) before reaching the outbox. A JVM crash loses them; a full queue drops new clicks (counted in `redirectx_clicks_dropped_total`). See ADR-005.
 - **Stale cache after crash during a Redis outage:** a failed post-commit cache update is retried in memory only. If the app also restarts before Redis recovers, the stale entry can survive until its TTL (≤ `CACHE_MAX_TTL`, default 1 h). Expiry is still enforced on every hit.
-- **Redis outage:** the first 5 requests after Redis goes down each wait out the 200 ms timeout; then the circuit breaker opens and redirects skip Redis (measured locally: ~9 ms each, served from PostgreSQL). Every 5 s one request probes Redis; a failed probe costs that one request ~200 ms. The breaker state is per app instance. While it is open, all redirect traffic lands on PostgreSQL.
+- **Redis outage:** the first few redirects after Redis goes down wait out the 200 ms timeout (measured with default settings: 2 at ~0.42 s, 1 at ~0.21 s). Then the shared circuit breaker opens and redirects skip Redis entirely (~7–11 ms each, served from PostgreSQL). While it is open, **rate limits are not enforced** (fail open). Every 5 s one call probes Redis, and a failed probe costs that one request ~200 ms. The breaker state is per app instance.
 - **No negative caching:** requests for unknown codes always reach PostgreSQL; the per-IP redirect limit bounds this per client.
 - **No stampede protection:** concurrent misses on a hot key all query PostgreSQL once each.
 - **Outbox publisher holds row locks while sending** (bounded by Kafka timeouts, ~10 s). Fine for one or a few instances.
 - **Consumer restart delay:** after the app is killed without a clean shutdown, Kafka waits for the old member's session timeout (45 s) before reassigning its partitions, so analytics lag during that window. Nothing is lost.
 - **Unique visitors** over a range is a sum of daily uniques.
 - **Device classification** is a small regex heuristic; `curl`/`wget` and HTTP libraries count as `bot`.
-- **Client IP** is `request.getRemoteAddr()`; behind a proxy, configure `server.forward-headers-strategy` before trusting `X-Forwarded-For`.
+- **Client IP** is `request.getRemoteAddr()`. The `prod` profile sets `server.forward-headers-strategy=native`, so the client IP is taken from `X-Forwarded-For` only when the request comes through a private-range proxy.
 - **Ephemeral secrets:** if `JWT_SECRET` / `VISITOR_HASH_SECRET` are unset, random keys are generated per start (logged as WARN). Production must set them.
 
 ## Free-tier deployment (docs/deployment.md)

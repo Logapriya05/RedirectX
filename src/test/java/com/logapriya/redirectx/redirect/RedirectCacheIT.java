@@ -22,6 +22,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.MediaType;
 
 import com.logapriya.redirectx.common.AppProperties;
+import com.logapriya.redirectx.common.CircuitBreaker;
 import com.logapriya.redirectx.link.LinkRepository;
 import com.logapriya.redirectx.link.LinkStatus;
 import com.logapriya.redirectx.support.IntegrationTestBase;
@@ -112,6 +113,33 @@ class RedirectCacheIT extends IntegrationTestBase {
         mvc.perform(get("/r/pause1")).andExpect(status().isGone());
     }
 
+    @Autowired CircuitBreaker redisBreaker;
+
+    @Test
+    void withRedisDownRedirectsStopWaitingOnceTheSharedBreakerOpens() throws Exception {
+        assertThat(props.rateLimits().redirectPerIpPerMinute()).as("rate limiter must be on for this test").isPositive();
+        String t = registerAndGetToken("a@x.com");
+        createLink(t, "{\"destinationUrl\":\"https://a.example\",\"customAlias\":\"brk1\"}");
+        var docker = REDIS.getDockerClient();
+        docker.pauseContainerCmd(REDIS.getContainerId()).exec();
+        try {
+            // Each redirect calls Redis twice (rate limiter + cache); both feed the same breaker
+            for (int i = 0; i < 3; i++) mvc.perform(get("/r/brk1")).andExpect(status().isFound());
+            assertThat(redisBreaker.state()).isEqualTo(CircuitBreaker.State.OPEN);
+            long start = System.nanoTime();
+            for (int i = 0; i < 10; i++) mvc.perform(get("/r/brk1")).andExpect(status().isFound());
+            long avgMs = (System.nanoTime() - start) / 1_000_000 / 10;
+            assertThat(avgMs).as("average redirect with the circuit open, ms").isLessThan(50);
+        } finally {
+            docker.unpauseContainerCmd(REDIS.getContainerId()).exec();
+        }
+        // After the open window one probe gets through and closes the circuit for later tests
+        com.logapriya.redirectx.support.Await.until(Duration.ofSeconds(15), "circuit closed again", () -> {
+            cache.get("brk1");
+            return redisBreaker.state() == CircuitBreaker.State.CLOSED;
+        });
+    }
+
     @Test
     void redisOutageFallsBackToPostgres() throws Exception {
         String t = registerAndGetToken("a@x.com");
@@ -121,7 +149,8 @@ class RedirectCacheIT extends IntegrationTestBase {
         var factory = new LettuceConnectionFactory(cfg, LettuceClientConfiguration.builder()
                 .commandTimeout(Duration.ofMillis(200)).build());
         factory.afterPropertiesSet();
-        var deadCache = new LinkCache(new StringRedisTemplate(factory), mapper, props, new SimpleMeterRegistry(), Clock.systemUTC());
+        var breaker = new CircuitBreaker(props.cache().breakerFailureThreshold(), props.cache().breakerOpenFor(), Clock.systemUTC());
+        var deadCache = new LinkCache(new StringRedisTemplate(factory), mapper, props, new SimpleMeterRegistry(), breaker);
         var service = new RedirectService(deadCache, links, Clock.systemUTC());
 
         long start = System.nanoTime();
