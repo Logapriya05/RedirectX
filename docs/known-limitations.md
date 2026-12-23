@@ -22,7 +22,7 @@
 - **Unique visitors** over a range is a sum of daily uniques.
 - **Device classification** is a small regex heuristic; `curl`/`wget` and HTTP libraries count as `bot`.
 - **Client IP** is `request.getRemoteAddr()`. The `prod` profile sets `server.forward-headers-strategy=native`, so the client IP is taken from `X-Forwarded-For` only when the request comes through a private-range proxy.
-- **Ephemeral secrets:** if `JWT_SECRET` / `VISITOR_HASH_SECRET` are unset, random keys are generated per start (logged as WARN). Production must set them.
+- **Ephemeral secrets:** if `JWT_SECRET` / `VISITOR_HASH_SECRET` are unset, random keys are generated per start (logged as WARN). The `prod` profile refuses to start without them.
 
 ## Free-tier deployment (docs/deployment.md)
 - **Cold start is about 2–3 minutes** after the Render service has slept (15 min idle): JVM startup on 0.1 CPU took about 154 s in a local test with the same limits. The first redirect after idle is that slow too.

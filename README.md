@@ -31,7 +31,7 @@ Dashboard ──> /api/v1/links/{id}/analytics/** ──> pre-aggregated tables 
 Details: [docs/architecture.md](docs/architecture.md) · decisions: [DECISIONS.md](DECISIONS.md) ·
 API: [docs/api-examples.md](docs/api-examples.md), OpenAPI spec [docs/openapi.json](docs/openapi.json) (live Swagger UI at
 http://localhost:8080/swagger-ui.html when running locally) · runbook: [docs/runbook.md](docs/runbook.md) ·
-checklist evidence: [docs/completion-matrix.md](docs/completion-matrix.md)
+checklist evidence: [docs/completion-matrix.md](docs/completion-matrix.md) · external review: [docs/review-response.md](docs/review-response.md)
 
 ## Stack
 
