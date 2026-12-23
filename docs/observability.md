@@ -73,4 +73,10 @@ A warm redirect is just `evalsha` + `hget`.
 
 - **The click analytics path is not one trace.** A click is written to the outbox, and a scheduled publisher picks it up later. The trace for the redirect ends at the in-memory capture queue. In Kafka mode the publisher's send starts a new trace, which continues into the consumer and aggregator. Linking the two would mean storing the `traceparent` in the outbox row. That's a possible next step, but it isn't done.
 - Jaeger keeps traces in memory and loses them on restart. Prometheus keeps 2 days of data.
-- The Grafana dashboard panels were not rendered in the build container, because the Grafana image could not be pulled there (Docker Hub rate limit). Every panel query was run against a real Prometheus with live app metrics and returned data (see DAILY_LOG 2026-12-22).
+- The dashboard was first rendered on 2026-12-23 (screenshot below); before that, every panel query had been checked against a real Prometheus only.
+
+## Dashboard screenshot
+
+Rendered on 2026-12-23 with local traffic (~480 redirects/s, rate limit off), a 40 s Redis outage around the middle (cache lookups switch from hit to skipped and back) and one malformed Kafka event (dead-letter panel):
+
+![Grafana dashboard](images/grafana-dashboard.png)

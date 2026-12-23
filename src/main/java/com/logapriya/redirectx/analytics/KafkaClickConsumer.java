@@ -36,14 +36,23 @@ public class KafkaClickConsumer {
             try {
                 events.add(codec.decode(records.get(i).value()));
             } catch (InvalidEventException e) {
-                if (!events.isEmpty()) aggregator.applyBatch(events); // keep the good prefix
+                applyIsolatingFailures(events); // keep the good prefix; a failure there is reported at its own index
                 throw new BatchListenerFailedException(e.getMessage(), e, i);
             }
         }
+        applyIsolatingFailures(events);
+    }
+
+    /**
+     * Applies the whole batch; if that fails, finds the record that fails on its own and reports it by
+     * index, so the error handler retries (and finally dead-letters) only that record. Everything before
+     * it is already applied, and re-applying is safe because of event-id deduplication.
+     */
+    private void applyIsolatingFailures(List<ClickEvent> events) {
+        if (events.isEmpty()) return;
         try {
             aggregator.applyBatch(events);
         } catch (RuntimeException batchFailure) {
-            // Find the record that fails on its own; everything before it is applied (dedup makes re-applying safe)
             for (int i = 0; i < events.size(); i++) {
                 try {
                     aggregator.applyBatch(List.of(events.get(i)));

@@ -67,7 +67,8 @@ A backlog that grows under steady traffic with no errors means analytics can't k
 Events land in `redirectx.click-events.v1.DLT` when they can never succeed (unparseable payload, unknown
 schema version, unknown link id) or failed 3 retries. Kafka adds headers with the reason.
 
-**Inspect** (the original record plus its `kafka_dlt-exception-message` header):
+**Inspect** (the original record plus its `kafka_dlt-exception-message` header; the headers contain binary
+values, so add `grep -a <link id or event id>` when you filter the output):
 ```bash
 docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 \
   --topic redirectx.click-events.v1.DLT --from-beginning --property print.headers=true --property print.key=true \
@@ -86,7 +87,10 @@ docker compose exec kafka bash -c '/opt/kafka/bin/kafka-console-consumer.sh --bo
   | /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server localhost:9092 \
   --topic redirectx.click-events.v1 --property parse.key=true --property key.separator="|"'
 ```
-The `grep` keeps only well-formed v1 events; narrow it further (a link id, a time) to replay less. There is no replay endpoint on purpose: replay is a rare,
+The `grep` keeps only well-formed v1 events; narrow it further (a link id, a time) to replay less. This procedure was run end to end on 2026-12-23 against a real Kafka 3.9.1 broker: a click sent while
+PostgreSQL was stopped went to the DLT after its retries; one replay counted it, a second replay did not count it
+again. `KafkaPipelineIT.dbOutageDeadLettersOnlyTheFailingEventAndReplayCountsItOnce` repeats this in CI.
+There is no replay endpoint on purpose: replay is a rare,
 deliberate operator action, and the console tools show exactly what is being sent.
 
 ## 5. PostgreSQL unreachable

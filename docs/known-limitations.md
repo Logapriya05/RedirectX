@@ -16,7 +16,7 @@
 - **No negative caching:** requests for unknown codes always reach PostgreSQL; the per-IP redirect limit bounds this per client.
 - **Miss coalescing is per instance:** concurrent misses on one code share a single PostgreSQL query inside one app instance (ADR-016); N instances can still issue N queries.
 - **DB partition:** uncached redirects fail with 503 after ~4 s (pool + socket timeouts), not instantly. Clicks captured during a DB outage are retried 3× and then dropped (counted).
-- **DLQ replay is a manual console procedure** (docs/runbook.md). It was written against the Kafka 3.9 CLI but not executed end to end in CI; the deduplication that makes replay safe is tested.
+- **DLQ replay is a manual console procedure** (docs/runbook.md), run by hand against Kafka 3.9.1 and covered in CI by `KafkaPipelineIT.dbOutageDeadLettersOnlyTheFailingEventAndReplayCountsItOnce`.
 - **Outbox publisher holds row locks while sending** (bounded by Kafka timeouts, ~10 s). Fine for one or a few instances.
 - **Consumer restart delay:** after the app is killed without a clean shutdown, Kafka waits for the old member's session timeout (45 s) before reassigning its partitions, so analytics lag during that window. Nothing is lost.
 - **Unique visitors** over a range is a sum of daily uniques.

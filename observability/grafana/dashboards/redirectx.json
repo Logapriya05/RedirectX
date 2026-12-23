@@ -825,7 +825,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max by (topic) (kafka_consumer_fetch_manager_records_lag_max)",
+          "expr": "max by (topic) (kafka_consumer_fetch_manager_records_lag_max{topic!=\"\"})",
           "legendFormat": "{{topic}}",
           "datasource": {
             "type": "prometheus",
