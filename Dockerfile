@@ -1,7 +1,7 @@
 # One image serves both the API and the React dashboard (same origin: no CORS, one free service).
 
 # 1) Build the dashboard
-FROM node:22-alpine AS web
+FROM node:26-alpine AS web
 WORKDIR /web
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
