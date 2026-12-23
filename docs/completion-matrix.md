@@ -132,7 +132,7 @@ Gaps found by this audit and closed in the same change are marked *(new)*.
 | Dedup by event id; unique constraint | DONE | `click_events.event_id UNIQUE`; `KafkaPipelineIT.duplicateKafkaDeliveryIsCountedOnce` |
 | Atomic / idempotent aggregate update | DONE | Savepoint batch (ADR-011); `AnalyticsPipelineIT.oneBadEventDoesNotBlockTheRestOfTheBatch` |
 | Transient vs poison retry; DLT | DONE | `KafkaPipelineIT.poisonMessageGoesToDeadLetterTopicAndDoesNotBlockThePartition` |
-| DLQ inspection and replay documented | DONE *(new)* | docs/runbook.md §4 (console procedure; not executed in CI, see known-limitations) |
+| DLQ inspection and replay documented | DONE *(new)* | docs/runbook.md §4; run by hand on Kafka 3.9.1 and in CI: `KafkaPipelineIT.dbOutageDeadLettersOnlyTheFailingEventAndReplayCountsItOnce` |
 | Duplicate, delayed, malformed, out-of-order | DONE | Tests above + `outOfOrderAndLateEvents…` *(new)* |
 | Lag, throughput, retries, DLQ count monitored | DONE *(new)* | `redirectx.kafka.retries`, `redirectx.kafka.dead_lettered`, client lag gauge, asserted in `KafkaPipelineIT.poison…`; 3 dashboard panels |
 | Outage → recoverable backlog | DONE | `KafkaPipelineIT.brokerOutageLeavesRecoverableBacklogNotLoss` |

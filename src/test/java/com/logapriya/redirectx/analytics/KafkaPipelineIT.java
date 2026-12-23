@@ -125,6 +125,55 @@ class KafkaPipelineIT extends IntegrationTestBase {
     }
 
     @Test
+    void dbOutageDeadLettersOnlyTheFailingEventAndReplayCountsItOnce() throws Exception {
+        long id = newLink("kreplay");
+        ClickEvent ev = event(id);
+        double retriesBefore = metrics.counter("redirectx.kafka.retries").count();
+        var docker = POSTGRES.getDockerClient();
+        docker.pauseContainerCmd(POSTGRES.getContainerId()).exec();
+        ConsumerRecord<String, String> dead;
+        try {
+            kafka.send(TOPIC, String.valueOf(id), codec.encode(ev)).get(10, TimeUnit.SECONDS);
+            dead = awaitDeadLetter(ev.eventId().toString(), Duration.ofSeconds(90));
+        } finally {
+            docker.unpauseContainerCmd(POSTGRES.getContainerId()).exec();
+        }
+        assertThat(metrics.counter("redirectx.kafka.retries").count()).as("transient failure was retried first").isGreaterThan(retriesBefore);
+        assertThat(dead.key()).isEqualTo(String.valueOf(id));
+        Await.until(Duration.ofSeconds(30), "database back", () -> {
+            try { jdbc.queryForObject("SELECT 1", Integer.class); return true; } catch (Exception e) { return false; }
+        });
+        assertThat(dailyTotal(id)).isZero();
+
+        // Replay as in docs/runbook.md section 4: same key and value back onto the main topic, done twice by mistake
+        kafka.send(TOPIC, dead.key(), dead.value()).get(10, TimeUnit.SECONDS);
+        kafka.send(TOPIC, dead.key(), dead.value()).get(10, TimeUnit.SECONDS);
+        Await.until(Duration.ofSeconds(30), "replayed click counted", () -> dailyTotal(id) == 1);
+        Thread.sleep(2000);
+        assertThat(dailyTotal(id)).as("second replay deduplicated by event id").isEqualTo(1);
+    }
+
+    private ConsumerRecord<String, String> awaitDeadLetter(String needle, Duration timeout) {
+        Properties p = new Properties();
+        p.putAll(Map.of(
+                ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, KAFKA.getBootstrapServers(),
+                ConsumerConfig.GROUP_ID_CONFIG, "dlt-reader-" + UUID.randomUUID(),
+                ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest",
+                ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class.getName(),
+                ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class.getName()));
+        try (KafkaConsumer<String, String> c = new KafkaConsumer<>(p)) {
+            c.subscribe(List.of(TOPIC + ".DLT"));
+            long deadline = System.currentTimeMillis() + timeout.toMillis();
+            while (System.currentTimeMillis() < deadline) {
+                for (var r : c.poll(Duration.ofMillis(500))) {
+                    if (r.value() != null && r.value().contains(needle)) return r;
+                }
+            }
+        }
+        throw new AssertionError("no dead letter containing " + needle);
+    }
+
+    @Test
     void brokerOutageLeavesRecoverableBacklogNotLoss() throws Exception {
         long id = newLink("koutage");
         var docker = KAFKA.getDockerClient();

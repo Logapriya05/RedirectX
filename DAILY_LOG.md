@@ -2,6 +2,17 @@
 
 
 
+## 2026-12-23 — Dead-letter replay run end to end; two Kafka fixes
+
+**Run here** (Kafka 3.9.1 broker from the official archive, app with `ANALYTICS_TRANSPORT=kafka`): stopped PostgreSQL, sent one valid click and one malformed record. Both reached the DLT (DLT offsets +2). After restarting PostgreSQL the link had 0 clicks. The runbook's replay command (narrowed to the event id) brought it to 1; replaying the same event again left it at 1, with 1 raw row.
+
+**Found and fixed:**
+- `redirectx_kafka_retries_total` stayed 0 during that outage: batch-level retries are reported through the batch overload of Spring Kafka's `RetryListener`, which the counter did not implement.
+- When a malformed record followed a good one and the DB was down, the whole batch failed with the DB error, so the malformed record was dead-lettered with the wrong reason. The consumer now reports a failure in the "good prefix" at that record's own index.
+- Runbook: the inspect output has binary headers, so filter it with `grep -a`.
+
+**Tests:** new `KafkaPipelineIT.dbOutageDeadLettersOnlyTheFailingEventAndReplayCountsItOnce` (pauses PostgreSQL, checks retries happen first, the event lands in the DLT, and a double replay counts once). `KafkaPipelineIT` 6/6.
+
 ## 2026-12-22 — Completion checklist: audit and gap fixes
 
 Checked RedirectX against the implementation checklist (211 items). Item-by-item evidence: docs/completion-matrix.md.

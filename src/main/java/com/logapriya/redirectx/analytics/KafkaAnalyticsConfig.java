@@ -1,6 +1,8 @@
 package com.logapriya.redirectx.analytics;
 
 import org.apache.kafka.clients.admin.NewTopic;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.apache.kafka.clients.consumer.ConsumerRecords;
 import org.apache.kafka.common.TopicPartition;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
@@ -10,6 +12,7 @@ import org.springframework.kafka.config.TopicBuilder;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.listener.DeadLetterPublishingRecoverer;
 import org.springframework.kafka.listener.DefaultErrorHandler;
+import org.springframework.kafka.listener.RetryListener;
 import org.springframework.util.backoff.ExponentialBackOff;
 
 import io.micrometer.core.instrument.MeterRegistry;
@@ -49,7 +52,17 @@ public class KafkaAnalyticsConfig {
             metrics.counter("redirectx.kafka.dead_lettered", "exception", root.getClass().getSimpleName()).increment();
             dlt.accept(record, ex);
         }, backOff);
-        handler.setRetryListeners((record, ex, attempt) -> retries.increment());
+        handler.setRetryListeners(new RetryListener() {
+            @Override
+            public void failedDelivery(ConsumerRecord<?, ?> record, Exception ex, int deliveryAttempt) {
+                retries.increment();
+            }
+
+            @Override // batch-level failures (fallback handler) report here, not per record
+            public void failedDelivery(ConsumerRecords<?, ?> records, Exception ex, int deliveryAttempt) {
+                retries.increment();
+            }
+        });
         handler.addNotRetryableExceptions(InvalidEventException.class, DataIntegrityViolationException.class);
         return handler;
     }
