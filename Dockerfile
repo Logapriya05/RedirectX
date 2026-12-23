@@ -9,7 +9,7 @@ COPY frontend/ ./
 RUN npm run build
 
 # 2) Build the Spring Boot jar with the dashboard bundled as static files
-FROM eclipse-temurin:21-jdk AS app
+FROM eclipse-temurin:25-jdk AS app
 WORKDIR /src
 COPY .mvn/ .mvn/
 COPY mvnw pom.xml ./
@@ -19,7 +19,7 @@ COPY --from=web /web/dist/ src/main/resources/static/
 RUN ./mvnw -q -B package -DskipTests
 
 # 3) Small runtime image
-FROM eclipse-temurin:21-jre
+FROM eclipse-temurin:25-jre
 WORKDIR /app
 RUN useradd --system --uid 10001 app
 COPY --from=app /src/target/redirectx-*.jar app.jar
