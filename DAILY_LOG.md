@@ -10,6 +10,9 @@
 - `redirectx_kafka_retries_total` stayed 0 during that outage: batch-level retries are reported through the batch overload of Spring Kafka's `RetryListener`, which the counter did not implement.
 - When a malformed record followed a good one and the DB was down, the whole batch failed with the DB error, so the malformed record was dead-lettered with the wrong reason. The consumer now reports a failure in the "good prefix" at that record's own index.
 - Runbook: the inspect output has binary headers, so filter it with `grep -a`.
+- The dead-letter counter was tagged with Spring's wrapper exception; it now tags the real cause.
+
+**Grafana viewed for the first time** (image pulled today): all 18 panels render with data under traffic and a Redis outage. The Kafka lag panel showed an extra unlabelled series; query fixed. Screenshot: docs/images/grafana-dashboard.png.
 
 **Tests:** new `KafkaPipelineIT.dbOutageDeadLettersOnlyTheFailingEventAndReplayCountsItOnce` (pauses PostgreSQL, checks retries happen first, the event lands in the DLT, and a double replay counts once). `KafkaPipelineIT` 6/6.
 

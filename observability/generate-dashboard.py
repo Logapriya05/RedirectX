@@ -51,7 +51,7 @@ ts("JVM heap used", [('sum(jvm_memory_used_bytes{area="heap"})',"used"),('sum(jv
 ts("Outbox: dead rows and delivery failures", [('redirectx_outbox_dead',"dead (gave up, needs requeue)"),
      ('rate(redirectx_outbox_publish_failures_total[1m])',"delivery failures / s")], 0, 28, "short",
    "Dead rows stop retrying after max-attempts. Fix the cause, then POST /api/v1/admin/outbox/requeue-dead (docs/runbook.md).", w=8)
-ts("Kafka consumer lag", [('max by (topic) (kafka_consumer_fetch_manager_records_lag_max)',"{{topic}}")], 8, 28, "short",
+ts("Kafka consumer lag", [('max by (topic) (kafka_consumer_fetch_manager_records_lag_max{topic!=\"\"})',"{{topic}}")], 8, 28, "short",
    "Kafka transport only. Records the analytics consumer is behind. Empty in local transport mode.", w=8)
 ts("Kafka retries and dead letters", [('rate(redirectx_kafka_retries_total[1m])',"retries"),
      ('sum by (exception) (rate(redirectx_kafka_dead_lettered_total[1m]))',"DLT: {{exception}}")], 16, 28, "ops",

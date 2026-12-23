@@ -101,6 +101,8 @@ class KafkaPipelineIT extends IntegrationTestBase {
         });
         // Operators see it without reading the DLT: dead-letter counter and the consumer lag gauge exist
         double dead = metrics.find("redirectx.kafka.dead_lettered").counters().stream().mapToDouble(c -> c.count()).sum();
+        assertThat(metrics.find("redirectx.kafka.dead_lettered").tag("exception", "InvalidEventException").counter())
+                .as("tagged by the real cause, not Spring's wrapper").isNotNull();
         assertThat(dead).isGreaterThanOrEqualTo(1);
         assertThat(metrics.find("kafka.consumer.fetch.manager.records.lag.max").gauges()).isNotEmpty();
     }

@@ -48,7 +48,7 @@ public class KafkaAnalyticsConfig {
         backOff.setMaxAttempts(3);
         var retries = metrics.counter("redirectx.kafka.retries");
         var handler = new DefaultErrorHandler((record, ex) -> {
-            Throwable root = ex.getCause() != null ? ex.getCause() : ex; // unwrap ListenerExecutionFailedException
+            Throwable root = rootCause(ex);
             metrics.counter("redirectx.kafka.dead_lettered", "exception", root.getClass().getSimpleName()).increment();
             dlt.accept(record, ex);
         }, backOff);
@@ -65,5 +65,12 @@ public class KafkaAnalyticsConfig {
         });
         handler.addNotRetryableExceptions(InvalidEventException.class, DataIntegrityViolationException.class);
         return handler;
+    }
+
+    /** Skips Spring Kafka's wrappers (ListenerExecutionFailedException, BatchListenerFailedException) to tag by the real cause. */
+    static Throwable rootCause(Throwable ex) {
+        Throwable t = ex;
+        while (t.getCause() != null && t.getClass().getName().startsWith("org.springframework.kafka.")) t = t.getCause();
+        return t;
     }
 }
