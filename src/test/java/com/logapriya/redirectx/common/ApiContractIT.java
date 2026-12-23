@@ -36,4 +36,14 @@ class ApiContractIT extends IntegrationTestBase {
         mvc.perform(get("/api/v1/links").header(RequestIdFilter.HEADER, "support-ticket-42"))
                 .andExpect(status().isUnauthorized()).andExpect(header().string(RequestIdFilter.HEADER, "support-ticket-42"));
     }
+
+    @Test
+    void browserSecurityHeadersAreSent() throws Exception {
+        mvc.perform(get("/r/zzzzzzz"))
+                .andExpect(header().string("Content-Security-Policy", org.hamcrest.Matchers.containsString("script-src 'self'")))
+                .andExpect(header().string("Content-Security-Policy", org.hamcrest.Matchers.containsString("frame-ancestors 'none'")))
+                .andExpect(header().string("Referrer-Policy", "strict-origin-when-cross-origin"))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                .andExpect(header().string("X-Frame-Options", "DENY"));
+    }
 }

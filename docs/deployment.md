@@ -67,6 +67,20 @@ Real Render numbers may differ. Render can burst above 0.1 CPU, and network late
 
 Free-tier limitations are listed in `docs/known-limitations.md`.
 
+## Backups and restore
+
+- **What needs a backup:** only PostgreSQL (Neon). Redis is a cache and refills from PostgreSQL; Kafka is not used
+  in the hosted demo.
+- **How:** Neon keeps a *history window* for every project and can restore a branch to any moment inside it, or
+  create a new branch from a past point to inspect it first (Neon console → Branches → Restore). The window length
+  depends on the plan; check it under the project's settings.
+- **Drill (free, does not touch production):** in the Neon console create a branch from a point a few minutes ago,
+  point a local run at that branch's connection string (`DB_URL`, `DB_USERNAME`, `DB_PASSWORD` in `.env`), start the
+  app, and check that `GET /api/v1/links` returns the expected links. Delete the branch afterwards.
+  This drill has **not** been run yet; it needs the owner's Neon login.
+- **Schema:** Flyway migrations rebuild the schema on an empty database; every integration test run proves that.
+- **Data retention:** raw click rows are deleted after 90 days (aggregates kept); outbox rows 24 h after publishing.
+
 ## Rolling back or removing
 
 - **Roll back:** in Render, open the service, then *Events*, and redeploy an older commit.

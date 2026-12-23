@@ -2,6 +2,14 @@
 
 
 
+## 2026-12-23 — External review: security headers, prod secret check, Dependabot
+
+Checked the external review (docs/review-response.md) against the code. Added a Content-Security-Policy and
+Referrer-Policy, a `prod`-only check that refuses to start without the two secrets, Dependabot, and a backup/restore
+section in docs/deployment.md. Verified: `ApiContractIT` 3/3, `ProductionSecretsCheckTest` 2/2, the dashboard and
+Swagger UI load in Chromium with the policy and no console errors, and a `prod` start without secrets exits with a
+clear message. Not run: the Neon restore drill (needs the owner's login).
+
 ## 2026-12-23 — Dead-letter replay run end to end; two Kafka fixes
 
 **Run here** (Kafka 3.9.1 broker from the official archive, app with `ANALYTICS_TRANSPORT=kafka`): stopped PostgreSQL, sent one valid click and one malformed record. Both reached the DLT (DLT offsets +2). After restarting PostgreSQL the link had 0 clicks. The runbook's replay command (narrowed to the event id) brought it to 1; replaying the same event again left it at 1, with 1 raw row.
