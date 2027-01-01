@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none"><title>RedirectX</title><rect width="64" height="64" rx="14" fill="#101713"/><g transform="translate(7.5 8.55) scale(0.7)">
+  <mask id="gap" maskUnits="userSpaceOnUse" x="0" y="0" width="70" height="70"><path fill="#fff" d="M0 0h70v70H0z"/><path d="M24 35 32.5 44Q36 47.5 41 47.5H57" stroke="#000" stroke-width="13.5"/></mask>
+  <g fill="none" stroke-width="8.5" stroke-linejoin="round"><path mask="url(#gap)" stroke="#F7F8F5" d="M10 58V8H31a13.5 13.5 0 0 1 0 27H10"/><path stroke="#A8E65C" d="M24 35 32.5 44Q36 47.5 41 47.5H57"/><path stroke="#A8E65C" stroke-linecap="round" d="M49 36 60.5 47.5 49 59"/></g>
+</g></svg>

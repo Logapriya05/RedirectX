@@ -1,5 +1,17 @@
 # Daily log
 
+## 2027-01-01 — Rebrand: Midnight Charcoal and Electric Lime
+
+New logo (an R whose leg becomes the redirect arrow), favicon, app icon and README header. The dashboard now has a
+sidebar with Home, My links and Analytics, a dark theme (default) and a light theme, with the choice saved in the
+browser. No API or backend change. Lime on white fails contrast as text, so the light theme uses deeper greens for
+text, chart bars and the logo arrow.
+
+Verified: `npm run build` and `npm run lint` (no errors); text contrast at least 4.5:1 and borders/bars at least 3:1 in
+both themes; the built dashboard served by the Spring Boot jar in Chromium with the CSP on and no console errors; no
+sideways overflow on the links and moderation pages from 360 to 1920 px. Backend tests were not rerun locally
+(no Java change); CI runs them.
+
 
 
 ## 2026-12-23 — External review: security headers, prod secret check, Dependabot

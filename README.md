@@ -1,4 +1,9 @@
-# RedirectX
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/logo-dark.svg">
+    <img src="docs/brand/logo-light.svg" alt="RedirectX: Shorten. Share. Connect." height="90">
+  </picture>
+</h1>
 
 A URL shortener and link-management dashboard built to demonstrate backend correctness:
 collision-safe short codes, owner-scoped security, Redis cache-aside redirects that degrade
@@ -8,10 +13,12 @@ consumer, so analytics never slows down or breaks a redirect.
 > Status: **MVP (work packages 1–3) implemented and tested locally.** Not production-ready.
 > See [docs/known-limitations.md](docs/known-limitations.md) and the status table in [DAILY_LOG.md](DAILY_LOG.md).
 
-![Sign-in page](docs/screenshots/sign-in.png)
+![Home page, dark theme](docs/screenshots/home.png)
+![Home page, light theme](docs/screenshots/home-light.png)
 ![Links page](docs/screenshots/links.png)
 ![Analytics page](docs/screenshots/analytics.png)
-![Public report form](docs/screenshots/report-link.png)
+
+Screenshots use local sample data. More in [docs/screenshots](docs/screenshots); logo files are in [docs/brand](docs/brand).
 
 ## Architecture (short)
 

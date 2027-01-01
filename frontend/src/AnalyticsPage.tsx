@@ -15,7 +15,10 @@ const RANGES = [
 
 interface Data { summary: Summary; series: TimeSeries; referrers: ReferrerCount[]; devices: Devices }
 
-export default function AnalyticsPage({ link, onBack }: { link: Link; onBack: () => void }) {
+// The three fields this page needs, so both a full link and a "top links" row can open it
+export type AnalyticsTarget = Pick<Link, 'id' | 'shortCode' | 'destinationUrl'>
+
+export default function AnalyticsPage({ link, onBack }: { link: AnalyticsTarget; onBack: () => void }) {
   const [rangeId, setRangeId] = useState<(typeof RANGES)[number]['id']>('30d')
   const [data, setData] = useState<Data | null>(null)
   const [error, setError] = useState('')
@@ -48,8 +51,8 @@ export default function AnalyticsPage({ link, onBack }: { link: Link; onBack: ()
     <>
       <div className="row between analytics-head">
         <div>
-          <button className="ghost" onClick={onBack}>← All links</button>
-          <h2 className="inline-title">/r/{link.shortCode}</h2>
+          <button className="ghost" onClick={onBack}>← Back</button>
+          <h1 className="inline-title">/r/{link.shortCode}</h1>
           <div className="muted truncate">{link.destinationUrl}</div>
         </div>
         <div className="row">

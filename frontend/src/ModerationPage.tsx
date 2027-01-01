@@ -29,7 +29,7 @@ export default function ModerationPage() {
   return (
     <section className="card">
       <div className="row between">
-        <h2>Abuse reports <span className="muted small-note">{total} {status.toLowerCase()}</span></h2>
+        <h1>Abuse reports <span className="muted small-note">{total} {status.toLowerCase()}</span></h1>
         <label className="inline">Status
           <select value={status} onChange={(e) => setStatus(e.target.value as 'OPEN' | 'RESOLVED')}>
             <option>OPEN</option><option>RESOLVED</option>
