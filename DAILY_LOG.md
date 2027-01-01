@@ -1,5 +1,17 @@
 # Daily log
 
+## 2027-01-01 — Rebrand: Ink, Leaf and White
+
+The owner's logo, redrawn as SVG, with a matching favicon, app icon and README header. Colours are sampled from it:
+Ink #111519 and Leaf #9CCE45. The dashboard now has a sidebar with Home, My links and Analytics, a white theme
+(default) and an optional dark theme, with the choice saved in the browser. No API or backend change. Leaf on white
+fails contrast as text, so the white theme uses deeper greens for text and chart bars.
+
+Verified: `npm run build` and `npm run lint` (no errors); text contrast at least 4.5:1 and borders/bars at least 3:1 in
+both themes; the built dashboard served by the Spring Boot jar in Chromium with the CSP on and no console errors; no
+sideways overflow on the links and moderation pages from 360 to 1920 px. Backend tests were not rerun locally
+(no Java change); CI runs them.
+
 
 
 ## 2026-12-23 — External review: security headers, prod secret check, Dependabot

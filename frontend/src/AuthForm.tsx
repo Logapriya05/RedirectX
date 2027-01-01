@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react'
 import { api, ApiError, type TokenResponse } from './api'
-import logo from './assets/logo.webp'
+import Logo from './Brand'
 import ReportForm from './ReportForm'
+import ThemeToggle from './ThemeToggle'
 
 export default function AuthForm({ onAuthenticated }: { onAuthenticated: (t: TokenResponse) => void }) {
   const [mode, setMode] = useState<'login' | 'register' | 'report'>(window.location.hash === '#report' ? 'report' : 'login')
@@ -24,10 +25,12 @@ export default function AuthForm({ onAuthenticated }: { onAuthenticated: (t: Tok
 
   return (
     <div className="auth">
-      <div className="auth-brand on-cream">
-        <h1><img src={logo} alt="RedirectX: shorten, share, redirect" width={1000} height={632} /></h1>
+      <div className="auth-brand">
+        <h1><Logo /></h1>
+        <p className="tagline">Shorten<i />Share<i />Connect</p>
       </div>
       <div className="auth-panel">
+        <div className="auth-theme"><ThemeToggle /></div>
         {mode === 'report' ? <ReportForm onDone={() => { setMode('login'); window.location.hash = '' }} /> : <>
         <form className="card" onSubmit={submit}>
           <h2>{mode === 'login' ? 'Sign in' : 'Create an account'}</h2>
