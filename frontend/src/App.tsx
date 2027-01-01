@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { session, setUnauthorizedHandler, type TokenResponse } from './api'
 import AnalyticsPage, { type AnalyticsTarget } from './AnalyticsPage'
 import AuthForm from './AuthForm'
-import { LogoMark, Wordmark } from './Brand'
+import Logo from './Brand'
 import HomePage from './HomePage'
 import Icon from './Icon'
 import LinksPage from './LinksPage'
@@ -37,7 +37,7 @@ export default function App() {
   return (
     <div className="shell">
       <header className="sidebar">
-        <button className="brand" aria-label="RedirectX home" onClick={() => go('home')}><LogoMark size={34} /><Wordmark /></button>
+        <button className="brand" aria-label="RedirectX home" onClick={() => go('home')}><Logo /></button>
         <nav aria-label="Main">
           {nav.map((n) => (
             <button key={n.view} className="nav-item" aria-current={current === n.view ? 'page' : undefined} onClick={() => go(n.view)}>

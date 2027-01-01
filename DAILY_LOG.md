@@ -1,11 +1,11 @@
 # Daily log
 
-## 2027-01-01 — Rebrand: Midnight Charcoal and Electric Lime
+## 2027-01-01 — Rebrand: Ink, Leaf and White
 
-New logo (an R whose leg becomes the redirect arrow), favicon, app icon and README header. The dashboard now has a
-sidebar with Home, My links and Analytics, a dark theme (default) and a light theme, with the choice saved in the
-browser. No API or backend change. Lime on white fails contrast as text, so the light theme uses deeper greens for
-text, chart bars and the logo arrow.
+The owner's logo, redrawn as SVG, with a matching favicon, app icon and README header. Colours are sampled from it:
+Ink #111519 and Leaf #9CCE45. The dashboard now has a sidebar with Home, My links and Analytics, a white theme
+(default) and an optional dark theme, with the choice saved in the browser. No API or backend change. Leaf on white
+fails contrast as text, so the white theme uses deeper greens for text and chart bars.
 
 Verified: `npm run build` and `npm run lint` (no errors); text contrast at least 4.5:1 and borders/bars at least 3:1 in
 both themes; the built dashboard served by the Spring Boot jar in Chromium with the CSP on and no console errors; no

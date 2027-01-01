@@ -1,7 +1,7 @@
 <h1>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/brand/logo-dark.svg">
-    <img src="docs/brand/logo-light.svg" alt="RedirectX: Shorten. Share. Connect." height="90">
+    <img src="docs/brand/logo-light.svg" alt="RedirectX: Shorten, Share, Connect" height="90">
   </picture>
 </h1>
 
@@ -13,8 +13,8 @@ consumer, so analytics never slows down or breaks a redirect.
 > Status: **MVP (work packages 1–3) implemented and tested locally.** Not production-ready.
 > See [docs/known-limitations.md](docs/known-limitations.md) and the status table in [DAILY_LOG.md](DAILY_LOG.md).
 
-![Home page, dark theme](docs/screenshots/home.png)
-![Home page, light theme](docs/screenshots/home-light.png)
+![Home page](docs/screenshots/home.png)
+![Home page, dark theme](docs/screenshots/home-dark.png)
 ![Links page](docs/screenshots/links.png)
 ![Analytics page](docs/screenshots/analytics.png)
 

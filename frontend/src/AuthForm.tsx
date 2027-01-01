@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { api, ApiError, type TokenResponse } from './api'
-import { LogoMark, Wordmark } from './Brand'
+import Logo from './Brand'
 import ReportForm from './ReportForm'
 import ThemeToggle from './ThemeToggle'
 
@@ -26,9 +26,8 @@ export default function AuthForm({ onAuthenticated }: { onAuthenticated: (t: Tok
   return (
     <div className="auth">
       <div className="auth-brand">
-        <LogoMark size={132} />
-        <h1><Wordmark /></h1>
-        <p className="tagline">Shorten. Share. Connect.</p>
+        <h1><Logo /></h1>
+        <p className="tagline">Shorten<i />Share<i />Connect</p>
       </div>
       <div className="auth-panel">
         <div className="auth-theme"><ThemeToggle /></div>
